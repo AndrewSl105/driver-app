@@ -1,5 +1,5 @@
 import type { Assignment } from './types';
-import { parseWallClock } from './schedule';
+import { parseWallClock, shownDelayMinutes } from './schedule';
 
 /**
  * Itinerary check-in.
@@ -56,12 +56,12 @@ export function punctuality(deltaMinutes: number): Punctuality {
   return deltaMinutes > 0 ? { kind: 'late', minutes: deltaMinutes } : { kind: 'early', minutes: -deltaMinutes };
 }
 
-/** How late (positive) or early (negative) a passed stop was, in whole minutes. */
+/** How late (positive) or early (negative) a passed stop was, in whole minutes. Null when implausible or too early to show. */
 export function stopDelayMinutes(a: Pick<Assignment, 'start' | 'itinerary'>, index: number): number | null {
   const passedAt = a.itinerary[index]?.passedAt;
   if (!passedAt) return null;
   const delta = Math.round((Date.parse(passedAt) - plannedStopTimes(a)[index]) / 60_000);
-  return Math.abs(delta) > MAX_PLAUSIBLE_DELAY_MIN ? null : delta;
+  return Math.abs(delta) > MAX_PLAUSIBLE_DELAY_MIN ? null : shownDelayMinutes(delta);
 }
 
 /**

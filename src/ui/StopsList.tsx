@@ -33,7 +33,15 @@ export function StopsList({ assignment: a, flash }: { assignment: Assignment; fl
 
         return (
           <Row key={`${i}-${s.stop}`} flashKey={flash?.index === i ? flash.key : 0} band={current}>
-            <Text style={[styles.time, { color: passed || current ? colors.ink : colors.inkMuted }]}>{s.time}</Text>
+            <Text
+              style={[styles.time, { color: passed || current ? colors.ink : colors.inkMuted }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={TIME_MAX_SCALE}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+            >
+              {s.time}
+            </Text>
             <View style={styles.rail}>
               {!last ? <View style={[styles.line, { backgroundColor: passed ? colors.status.in_progress : colors.line }]} /> : null}
               <View
@@ -46,10 +54,19 @@ export function StopsList({ assignment: a, flash }: { assignment: Assignment; fl
                 {passed ? <Text style={styles.check}>✓</Text> : null}
               </View>
             </View>
-            <Text style={[styles.name, { color: passed || current ? colors.ink : colors.inkMuted }]} numberOfLines={1}>
+            <Text
+              style={[styles.name, { color: passed || current ? colors.ink : colors.inkMuted }]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              maxFontSizeMultiplier={TEXT_MAX_SCALE}
+            >
               {s.stop}
             </Text>
-            {right ? <Text style={[styles.actual, { color: right.color }]}>{right.text}</Text> : null}
+            {right ? (
+              <Text style={[styles.actual, { color: right.color }]} numberOfLines={1} maxFontSizeMultiplier={TEXT_MAX_SCALE}>
+                {right.text}
+              </Text>
+            ) : null}
           </Row>
         );
       })}
@@ -72,17 +89,23 @@ function Row({ band, flashKey, children }: { band: boolean; flashKey: number; ch
 }
 
 const NODE = 16;
+/**
+ * "HH:mm" in Onest 700 with tabular digits is 48.3 px at 16 px, so the 60 px column holds it up to a
+ * 1.24x text scale. Capped at 1.2; adjustsFontSizeToFit is a backstop. Other row texts cap at 1.3.
+ */
+const TIME_MAX_SCALE = 1.2;
+const TEXT_MAX_SCALE = 1.3;
 
 const styles = StyleSheet.create({
   card: { borderRadius: 22, paddingVertical: space[2], overflow: 'hidden' },
   row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: space[3], paddingHorizontal: space[4] },
-  time: { width: 46, fontFamily: fonts[700], fontSize: 16, fontVariant: ['tabular-nums'] },
+  time: { width: 60, flexShrink: 0, fontFamily: fonts[700], fontSize: 16, fontVariant: ['tabular-nums'] },
   rail: { width: NODE, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   line: { position: 'absolute', top: '50%', bottom: -26, width: 2 },
   node: { width: NODE, height: NODE, borderRadius: NODE / 2, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   nodeSquare: { borderRadius: 4 },
   check: { color: '#ffffff', fontFamily: fonts[800], fontSize: 9, lineHeight: 11 },
   name: { flex: 1, fontFamily: fonts[600], fontSize: 16 },
-  actual: { fontFamily: fonts[700], fontSize: 14, fontVariant: ['tabular-nums'] },
+  actual: { flexShrink: 0, fontFamily: fonts[700], fontSize: 14, fontVariant: ['tabular-nums'] },
 });
 

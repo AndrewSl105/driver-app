@@ -6,6 +6,8 @@ import { haptics } from './haptics';
 import { fonts, space, useTheme } from './theme';
 
 const NODE = 20;
+/** "HH:mm" at 17/700 tabular is ~51 px (the old 52 px column wrapped it); 60 px holds it to ~1.17x. */
+const TIME_MAX_SCALE = 1.15;
 
 /**
  * Stops on a vertical rail. While the trip is in progress the current stop pulses and has an
@@ -33,7 +35,15 @@ export function ItineraryTimeline({ assignment: a, onCheckIn }: { assignment: As
             accessible={!current}
             accessibilityLabel={`${s.time} ${s.stop}${passed ? `, passed${p ? `, ${formatPunctuality(p)}` : ''}` : current ? ', current stop' : ''}`}
           >
-            <Text style={[styles.time, { color: upcoming ? colors.inkMuted : colors.ink }]}>{s.time}</Text>
+            <Text
+              style={[styles.time, { color: upcoming ? colors.inkMuted : colors.ink }]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={TIME_MAX_SCALE}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+            >
+              {s.time}
+            </Text>
 
             <View style={styles.rail}>
               {!last ? <View style={[styles.line, { backgroundColor: passed ? driving : colors.line }]} /> : null}
@@ -90,7 +100,7 @@ export function ItineraryTimeline({ assignment: a, onCheckIn }: { assignment: As
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', minHeight: 58 },
-  time: { width: 52, fontFamily: fonts[700], fontSize: 17, lineHeight: 24, fontVariant: ['tabular-nums'], paddingTop: 2 },
+  time: { width: 60, flexShrink: 0, fontFamily: fonts[700], fontSize: 17, lineHeight: 24, fontVariant: ['tabular-nums'], paddingTop: 2 },
   rail: { width: 28, alignItems: 'center' },
   line: { position: 'absolute', top: 18, bottom: -4, width: 3 },
   nodeWrap: { marginTop: 4, width: NODE, height: NODE, alignItems: 'center', justifyContent: 'center' },

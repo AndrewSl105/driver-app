@@ -17,6 +17,8 @@ npm run web           # in a 2nd terminal; or `npm start` and scan the QR with E
 ```
 
 Demo login: `driver@49x.test` **or** `+49 151 12345678`, password `shuttle123`.
+Updating from an older build with a saved session? Log out and sign in once, so the app records the
+account it needs for the Face ID offer and the "Welcome back" screen.
 A second account (`other@49x.test`) shows that drivers only see their own jobs.
 
 | Command | What it does |
@@ -32,7 +34,9 @@ phone with Expo Go → the Metro host's LAN IP). Override with `EXPO_PUBLIC_API_
 
 ## What's in it
 
-- **Login** with phone or email + password (client-side format check, server-side mock check). The session persists.
+- **Login** with phone or email + password (client-side format check, server-side mock check). The session persists. Navy header with a time-based greeting, the form card under it, and **Log in** at the bottom in the thumb zone, kept above the keyboard. Show/hide password, inline errors with a shake, **Forgot password?** (points to dispatch) and **Use demo account** to fill both fields.
+- **Voice commands (simulated recognition, real parser; see below).** While a trip is under way, a mic is docked at the bottom of the job screen. Say "arrived", "running 15 min late", "stuck in traffic", "passenger issue", "what's next?", "call dispatch", "undo", in English or Ukrainian. Reversible actions run at once with a spoken or captioned reply and a 3 s **Undo**. Breakdown and complete trip always ask yes/no first. Anything unclear gets "Sorry, I didn't get that" and never triggers an action. Every button keeps working: voice is a shortcut.
+- **Face ID unlock (simulated, see below).** After the first password login a sheet asks once per account: "Unlock with Face ID next time?". With it on, a relaunch shows **Welcome back** (avatar, name, identifier) and the Face ID prompt opens by itself; the list is not mounted until it unlocks. A miss shakes and offers *Try Face ID again* / *Use password*; the second miss shows "Too many attempts" and opens the password form with the identifier filled in. Toggle it under **Unlock with Face ID** in the list footer.
 - **My assignments**: grouped by day (Today / Tomorrow / weekday), ordered by start time. The current job is highlighted, with "starts in 35 min" or "due 10 min ago". Pull to refresh, empty state, sync status line.
 - **Assignment list**: per day, the current job as a filled **hero card**, then the other open jobs as compact cards (each place shown once, under its own time), then a collapsed **✓ Completed (n)** fold. The fold opens in place; its cards show facts, not plan ("50 of 50 on board · on time"). It starts collapsed every day (state kept in memory per day). A job completed in this session stays the hero for 2.6 s with a green lap and "Done · on time", then folds away and the count bumps. When everything today is done, the day says "All of today's jobs are done ✓". Yesterday's completed jobs stay hidden (`groupByDay`, unchanged).
 - **Assignment details**: pickup and drop-off time and place, duration, bus plate and seats, passengers, client, job type, dispatch notes, itinerary, call-dispatch button.
@@ -114,6 +118,55 @@ back on the next login. Bumping the schema version ignores old data instead of c
 peers), `@react-native-async-storage/async-storage` because persistence across restarts is a
 requirement, and the motion/haptics set listed under *Design & motion*. The mock server uses only Node built-ins. Tests use `node:test`, so no Jest config is needed.
 
+**Biometrics are simulated, behind `BiometricService`.** This is a demo that has to run the same in
+Expo Go, on iOS, Android and the web, and be screen-recordable on demand. So there is no
+`expo-local-authentication`, no `expo-secure-store` and no device biometric API. `src/auth/biometrics.ts`
+defines `BiometricService` (`isAvailable`, `label`, `authenticate()`), and the only implementation is
+a mock whose `authenticate()` opens `FaceIdModal`: an in-app HUD that imitates the system prompt
+(labelled "Simulated"), "scans" for 1.2 s and reports whatever the debug tools set as the next result.
+The mock session stays in AsyncStorage as before; per driver, `driver-app/v1/<driverId>/account`
+stores `biometricOffered`, `biometricEnabled` and the last identifier. The flow (password → offer →
+signed in → welcome → scanning → …, two misses = lockout) is the pure, unit-tested `nextLoginStep()`
+in `src/auth/loginFlow.ts`. Swapping in the real thing changes only `biometrics.ts`.
+
+**Voice: simulated recognition, real understanding.** Speech-to-text for React Native is a native module
+(e.g. `@react-native-voice/voice`), so it needs a development build. Expo Go ships only its bundled
+native modules, and the Web Speech API exists only on web. So `src/voice/recognizer.ts` defines a
+`Recognizer` interface (`start`, `stop`, `onPartial`, `onFinal`), and the demo implementation takes
+the "heard" phrase from a picker in the listening sheet (chips plus "Type what the driver says").
+It plays the phrase back as live transcription, then a final string. Silence for 7 s counts as
+"didn't catch that". There's no speech-input dependency.
+
+Understanding is real and pure:
+- `parseCommand()` (`src/voice/parseCommand.ts`) normalises the text and runs ordered rules, so
+  "broke down, we'll be late" is a breakdown. It works in English and Ukrainian, and pulls out
+  minutes from digits or number words.
+- JavaScript's `\b` is ASCII-only (`/\bзатор/` never matches), so the rules use Unicode
+  lookarounds instead: `(?<!\p{L})…(?!\p{L})` with the `u` flag.
+- `planCommand()` (`src/voice/voicePlan.ts`) applies the same guards as the buttons:
+  - `canCheckIn` / `nextStopIndex`;
+  - `canTransition` / `advanceBlockedReason`;
+  - the report cooldown, now `activeReport()` in `src/domain/reports.ts` and shared with the tiles.
+
+  It answers instead of acting when nothing would change. "Complete" before the drop-off gets
+  "Not yet. Check in at the drop-off first."
+- The screen then runs each effect through the exact functions the buttons call: `checkInStop` /
+  `undoCheckIn`, `sendReport` / `cancelReport`, the breakdown buzz + report, the hold bar's
+  `completeTrip`, and `tel:` via `dialDispatch`.
+- Both are table-tested in `tests/voice.test.ts`.
+
+**Spoken minutes are not sent to dispatch.** A report is only `{ id, code, at }` and `sendReport(id, code)`
+has no minutes or note field, so "running 15 min late" goes out as the standard "Running ~10 min
+late" report. The sheet says so ("Running late · ~15 min heard / sent as …"), and no reply claims
+otherwise.
+
+Replies are always shown as a caption. With **Speak voice replies** on (list footer, off by default),
+they are also read aloud with `expo-speech`.
+
+**Demo controls** (debug block in the list footer): **Next Face ID: Success / Fail**, and **Lock app
+(simulate relaunch)**, which returns to Welcome back without killing the app. **Voice demo phrases**
+opens the job that's under way with the mic on and "says" the chosen phrase there.
+
 ## Design & motion
 
 The visual layer follows the "Rukh" design system with a navy primary, `#001c4f` (`src/ui/theme.ts`). Its Night counterparts (`#1c6cff` brand, `#3d82ff` in progress) are derived from it by the Rukh rule: same hue, the lightest shade that still carries white text at 4.5:1.
@@ -173,6 +226,7 @@ what this task is graded on, and these are the Expo-recommended way to do them (
 | `expo-splash-screen` | Keeps the splash up until fonts and theme are loaded (no fallback-font or wrong-theme flash). |
 | `@expo/vector-icons` | The phone, wrench, map-marker and other glyphs (Expo's own icon set; installed explicitly so imports resolve). |
 | `react-native-svg` | Draws the hero's route border, checkpoints and bus (SVG is the only way to stroke a partial rounded-rect path). |
+| `expo-speech` | Optional spoken replies to voice commands, behind the "Speak voice replies" setting (off by default). In Expo Go, no permission needed. |
 | `expo-system-ui` | Needed on Android for `userInterfaceStyle: automatic` (Auto theme follows the system) and sets the root background per theme. |
 
 No UI kit, bottom-sheet or animation library beyond these: the sheet host, toast, slide and hold are
@@ -190,14 +244,26 @@ While a trip is in progress the job screen has three zones and **one** primary a
 3. **Need help?**: a recessed panel (surface-2) with reports, the breakdown slider and the call row.
    It is clearly secondary: no brand fill, and the call row is quiet until a breakdown makes it urgent.
 
-Each fact appears once. The status is stated only in the header ("Trip in progress · 56 on board")
-with one punctuality chip; there is no pill or step bar on this screen. Zones are told apart by their
+Each fact appears once. The header holds only a 48 px back button and the client name (`src/ui/JobHeader.tsx`):
+the status and head count are in *Now* and *Stops*, and punctuality is the chip in the Now card's time
+row. There is no pill or step bar on this screen. Zones are told apart by their
 surface (outlined, white, recessed), not by extra borders. Colour carries meaning: yellow = dispatch
 knows and the problem is still open; green = done; red = late or broken down.
 
 Two data fixes came with it: stop times only roll over to the next day when they jump back more than
 12 h (a pickup listed a minute before `start.time` was being planned for *tomorrow*, showing
-"1182 min early"), and any delay over 6 h is treated as a data error and not shown.
+"1182 min early"), and any delay over 6 h is treated as a data error and not shown. Being more than
+15 min early is not shown either (`shownDelayMinutes` in `src/domain/schedule.ts`): it means the driver
+checked in long before the plan, a data or testing artefact.
+
+**Back navigation.** Back calls `router.back()` (or `router.replace('/')` on a cold deep link with no
+history), never `push`. The root Stack gives the job screen `animation: 'slide_from_right'`, so a pop
+slides the job out to the right while the list returns from the left: the native pop with its parallax
+on iOS, native tweens on Android. Swipe-back is on (`gestureEnabled`, plus `fullScreenGestureEnabled` for
+swiping from anywhere). On iOS 18 and below, react-native-screens runs the full-screen swipe as
+`simple_push`, so a swipe there has no parallax. `animationDuration` is not set: it is iOS-only and
+ignored for these animations. **Web** has no native stack animation: screens change without a slide.
+This is accepted, not faked.
 
 ## Hero card & route border
 
@@ -234,7 +300,10 @@ src/
   domain/          pure TS: types, status machine, schedule/time, itinerary, navigation, reports, login validation
   state/           AuthContext, AssignmentsContext (sync engine), assignmentsReducer (pure)
   data/            api client (typed errors), storage, config
+  auth/            biometrics (simulated Face ID seam), loginFlow (pure)
+  voice/           recognizer (simulated STT seam), parseCommand + voicePlan (pure, tested)
   ui/              theme + tokens, components, SheetHost (sheets, toasts, popups), SlideToConfirm,
+                   VoiceBar, VoiceSheet, VoiceWaveform, FaceIdModal, AuthPrompts,
                    NowCard, StopsList, DispatchPanel (ReportTile, BreakdownSlide, CallRow, ReportPopup), icons/,
                    ChangeAlert, BoardingDialog, DiffHighlight, OfflineShade, ItineraryTimeline, DispatchPanel, haptics
 tests/             unit tests for domain + reducer
@@ -266,3 +335,12 @@ tests/             unit tests for domain + reducer
 1. Push notifications for dispatcher changes, with acknowledgement from the notification itself.
 2. Replace polling with server-sent events or a websocket, and use ETags for cheap refreshes.
 3. Maestro E2E flows (login → status → restart → still there).
+4. Real biometrics: replace the mock in `src/auth/biometrics.ts` with `expo-local-authentication`
+   (`hasHardwareAsync` + `isEnrolledAsync` → `isAvailable`, `authenticateAsync` → `authenticate`,
+   mapping its errors to `not_recognised` / `cancelled` / `lockout`). That one file is the whole swap.
+   For production I'd also keep the session token in `expo-secure-store` behind the same unlock.
+5. Real voice input: swap `src/voice/recognizer.ts` for on-device speech-to-text in a development
+   build (the parser and planner stay as they are). Then add a wake word ("Hey Rukh"), so the
+   driver never has to touch the phone at all.
+6. Send the spoken minutes: add `minutes?` to the report op and the API, so "15 min late" reaches
+   dispatch as said.

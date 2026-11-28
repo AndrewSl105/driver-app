@@ -133,9 +133,20 @@ export function formatClockAt(iso: string, offsetMinutes: number): string {
   return new Date(toEpoch(iso) + offsetMinutes * 60_000).toISOString().slice(11, 16);
 }
 
+/**
+ * Being early by more than this means the driver checked in long before the plan: a data or testing
+ * artefact, not something to tell the driver. Such a delay is not shown at all ("192 min early").
+ */
+export const MAX_SHOWN_EARLY_MIN = 15;
+
+/** A signed delay (+ = late) as it may be shown, or null when it's too early to be meaningful. */
+export function shownDelayMinutes(deltaMinutes: number): number | null {
+  return deltaMinutes < -MAX_SHOWN_EARLY_MIN ? null : deltaMinutes;
+}
+
 /** Minutes between the planned drop-off and the moment the driver completed the job (+ = late). */
 export function completionDelayMinutes(a: Pick<Assignment, 'end' | 'statusHistory'>): number | null {
   const done = [...(a.statusHistory ?? [])].reverse().find((e) => e.status === 'completed');
   if (!done) return null;
-  return Math.round((toEpoch(done.at) - toEpoch(a.end.time)) / 60_000);
+  return shownDelayMinutes(Math.round((toEpoch(done.at) - toEpoch(a.end.time)) / 60_000));
 }

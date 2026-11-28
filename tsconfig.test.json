@@ -10,5 +10,5 @@
     "outDir": ".test-build",
     "rootDir": "."
   },
-  "include": ["src/domain/**/*.ts", "src/state/assignmentsReducer.ts", "tests/**/*.ts"]
+  "include": ["src/domain/**/*.ts", "src/state/assignmentsReducer.ts", "src/auth/loginFlow.ts", "src/voice/parseCommand.ts", "src/voice/voicePlan.ts", "tests/**/*.ts"]
 }

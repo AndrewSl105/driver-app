@@ -187,6 +187,8 @@ export const motion = {
   burst: 600,
   flash: 1600,
   pulse: 1800,
+  /** The header's "Live" connection dot: a slower, softer ring. */
+  livePulse: 2000,
   snapBack: 320,
   chevron: 1600,
   confirmedLabel: 700,
@@ -226,6 +228,24 @@ export const tripMotion = {
   popupVisible: 5200,
   cancelledNotice: 1600,
   breakdownBuzzGap: 380,
+} as const;
+
+/** Login and the simulated Face ID prompt. */
+export const authMotion = {
+  /** Invalid field / unrecognised face: ±10 px. */
+  shake: 420,
+  backdrop: 200,
+  /** The scanning phase before the (simulated) result. */
+  scan: 1200,
+  /** Corner "breathing" loop. */
+  breathe: 900,
+  checkDraw: 400,
+  /** The ✓ stays this long before the prompt closes. */
+  successHold: 650,
+  /** Welcome back opens the prompt by itself this long after mount. */
+  autoPrompt: 600,
+  /** "✓ Signed in" stays on the button this long before the screen changes. */
+  signedInHold: 600,
 } as const;
 
 /** Hero card handover: how long a just-completed hero stays, then how long it takes to fold away. */

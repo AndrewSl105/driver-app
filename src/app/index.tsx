@@ -4,6 +4,7 @@ import { Pressable, RefreshControl, SectionList, StyleSheet, Switch, View } from
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
+import { biometrics, faceIdPrompt, type ScanOutcome } from '../auth/biometrics';
 import { api } from '../data/api';
 import { DEBUG_TOOLS } from '../data/config';
 import { findCurrentJob, formatDate, groupByDay } from '../domain/schedule';
@@ -12,9 +13,17 @@ import { useAssignments } from '../state/AssignmentsContext';
 import { useAuth } from '../state/AuthContext';
 import { CompactCard } from '../ui/CompactCard';
 import { CompletedFold } from '../ui/CompletedFold';
+import { useFaceIdPrompt } from '../ui/FaceIdModal';
+import { PhraseChip } from '../ui/VoiceSheet';
+import { useSpeakReplies, voiceReplies } from '../ui/voiceReplies';
+import { DEMO_PHRASES, demoQueue } from '../voice/recognizer';
+import { voiceAvailable } from '../voice/voicePlan';
 import { completedFold, useCompletedFold, useLingeringIds } from '../ui/handoverStore';
-import { Button, EmptyState, Entrance, panelStyle, ScreenHeader, Txt, useNow } from '../ui/components';
+import { Button, EmptyState, Entrance, panelStyle, Txt, useNow } from '../ui/components';
+import { ConnectionPill } from '../ui/ConnectionPill';
 import { HeroCard } from '../ui/HeroCard';
+import { OfflineShade } from '../ui/OfflineShade';
+import { useSheet, useToast } from '../ui/SheetHost';
 import { easing, fonts, functional, handover, motion, radius, space, useTheme, type ThemePreference } from '../ui/theme';
 
 type ListItem =
@@ -31,17 +40,7 @@ export default function AssignmentsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
-  const {
-    assignments,
-    hydrated,
-    loading,
-    offline,
-    outbox,
-    lastSyncedAt,
-    refresh,
-    simulateOffline,
-    setSimulateOffline,
-  } = useAssignments();
+  const { assignments, hydrated, loading, offline, lastSyncedAt, refresh, simulateOffline, setSimulateOffline } = useAssignments();
   const router = useRouter();
   // The route border recomputes on this 15 s tick (and on every state change), not every frame.
   const now = useNow(15_000);
@@ -71,10 +70,21 @@ export default function AssignmentsScreen() {
       const hero = d.data.find((a) => a.id === heroId);
       const open = d.data.filter((a) => a.status !== 'completed' && a.id !== heroId);
       const done = d.data.filter((a) => a.status === 'completed' && a.id !== heroId && !completedFold.phase(a.id));
-      if (hero) items.push({ kind: 'hero', a: hero, folding: completedFold.phase(hero.id) === 'folding' });
+      if (hero)
+        items.push({
+          kind: 'hero',
+          a: hero,
+          folding: completedFold.phase(hero.id) === 'folding',
+        });
       if (!hero && open.length === 0 && done.length > 0 && d.title === 'Today') items.push({ kind: 'all-done', key: `${d.dateKey}-all-done` });
       items.push(...open.map((a) => ({ kind: 'job' as const, a })));
-      if (done.length) items.push({ kind: 'fold', key: `${d.dateKey}-fold`, dayKey: d.dateKey, jobs: done });
+      if (done.length)
+        items.push({
+          kind: 'fold',
+          key: `${d.dateKey}-fold`,
+          dayKey: d.dateKey,
+          jobs: done,
+        });
       return { ...d, data: items };
     });
   }, [days, heroId, foldVersion]);
@@ -104,12 +114,8 @@ export default function AssignmentsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
-      <ScreenHeader
-        sub={session?.driver.name}
-        title="My assignments"
-        footer={<SyncLine offline={offline} pending={outbox.length} lastSyncedAt={lastSyncedAt} loading={loading} />}
-      />
-      <View style={panelStyle(colors.bg)}>
+      <CompactHeader title="My assignments" driverName={session?.driver.name ?? ''} />
+      <View style={[panelStyle(colors.bg), { marginTop: -COMPACT_OVERLAP }]}>
         <SectionList
           sections={sections}
           keyExtractor={itemKey}
@@ -202,7 +208,12 @@ function Handover({ id, folding, children }: { id: string; folding: boolean; chi
   const style = useAnimatedStyle(() =>
     p.get() === 0
       ? { opacity: 1 }
-      : { opacity: 1 - p.get(), height: h * (1 - p.get()), overflow: 'hidden', transform: [{ scale: 1 - 0.04 * p.get() }] },
+      : {
+          opacity: 1 - p.get(),
+          height: h * (1 - p.get()),
+          overflow: 'hidden',
+          transform: [{ scale: 1 - 0.04 * p.get() }],
+        },
   );
   return (
     <Animated.View style={style}>
@@ -211,45 +222,196 @@ function Handover({ id, folding, children }: { id: string; folding: boolean; chi
   );
 }
 
-function SyncLine({
-  offline,
-  pending,
-  lastSyncedAt,
-  loading,
-}: {
-  offline: boolean;
-  pending: number;
-  lastSyncedAt: string | null;
-  loading: boolean;
-}) {
+// ---------------------------------------------------------------- header
+
+/** Panel overlap under this screen's compact header (the job screen keeps the taller default). */
+const COMPACT_OVERLAP = 24;
+const SETTINGS_SHEET = 'settings';
+
+/** "Test Driver" → "TD". */
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  const last = parts.length > 1 ? parts[parts.length - 1][0] : '';
+  return (parts[0][0] + last).toUpperCase();
+}
+
+/**
+ * One compact row (an iOS large title, collapsed): the screen label on the left, the connection
+ * pill and the driver's avatar on the right. 96 px plus the safe area, including the panel overlap.
+ */
+function CompactHeader({ title, driverName }: { title: string; driverName: string }) {
   const { colors } = useTheme();
-  let text: string;
-  let dot = colors.success;
-  if (offline) {
-    dot = colors.danger;
-    text = pending > 0 ? `Offline · ${pending} update${pending > 1 ? 's' : ''} waiting` : 'Offline · showing saved schedule';
-  } else if (pending > 0) {
-    dot = colors.warn;
-    text = `Sending ${pending} update${pending > 1 ? 's' : ''}…`;
-  } else if (lastSyncedAt) {
-    const t = new Date(lastSyncedAt);
-    text = `Up to date · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
-  } else {
-    dot = colors.onHeader;
-    text = loading ? 'Connecting…' : 'Not synced yet';
-  }
+  const insets = useSafeAreaInsets();
+  const { open, close } = useSheet();
+  const { logout } = useAuth();
+  const openSettings = () =>
+    open({
+      id: SETTINGS_SHEET,
+      accessibilityLabel: 'Settings',
+      render: () => (
+        <SettingsSheet
+          driverName={driverName}
+          onLogout={() => {
+            close(SETTINGS_SHEET);
+            logout();
+          }}
+        />
+      ),
+    });
   return (
-    <View style={styles.sync} accessibilityLiveRegion="polite" accessible accessibilityLabel={text}>
-      <View style={[styles.syncDot, { backgroundColor: dot }]} />
-      <Txt variant="caption" color={colors.onHeader} style={{ fontFamily: fonts[600], opacity: 0.9 }}>
-        {text}
-      </Txt>
+    <View
+      style={{
+        backgroundColor: colors.headerBg,
+        paddingTop: insets.top,
+        paddingBottom: COMPACT_OVERLAP + space[6],
+      }}
+    >
+      <OfflineShade />
+      <View style={styles.headerRow}>
+        <Txt color={colors.onHeader} accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>
+          {title}
+        </Txt>
+        <ConnectionPill />
+        <Pressable
+          onPress={openSettings}
+          accessibilityRole="button"
+          accessibilityLabel={driverName ? `${driverName}, settings` : 'Settings'}
+          accessibilityHint="Theme, Face ID and log out"
+          hitSlop={8}
+          style={({ pressed }) => [styles.avatar, pressed && { opacity: 0.7 }]}
+        >
+          <Txt color={colors.onHeader} style={styles.avatarText}>
+            {initials(driverName)}
+          </Txt>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** The avatar's sheet: who is signed in, theme, Face ID unlock, voice replies, log out. */
+function SettingsSheet({ driverName, onLogout }: { driverName: string; onLogout: () => void }) {
+  const { colors, preference, setPreference } = useTheme();
+  return (
+    <View style={styles.sheet}>
+      {driverName ? (
+        <Txt variant="title" accessibilityRole="header">
+          {driverName}
+        </Txt>
+      ) : null}
+      <View style={styles.themeRow}>
+        <Txt variant="label" color={colors.inkMuted}>
+          Theme
+        </Txt>
+        <Segmented options={THEME_OPTIONS} value={preference} onChange={setPreference} label="Theme" />
+      </View>
+      <FaceIdSetting />
+      <SpeakRepliesSetting />
+      <Button label="Log out" variant="secondary" onPress={onLogout} />
     </View>
   );
 }
 
 // ---------------------------------------------------------------- card
 
+const FACE_ID_OPTIONS: { value: ScanOutcome; label: string }[] = [
+  { value: 'success', label: 'Success' },
+  { value: 'fail', label: 'Fail' },
+];
+
+/** Two or three options in a row; the selected one sits on a raised surface. */
+function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.segment, { backgroundColor: colors.surface2 }]} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map((o) => {
+        const on = value === o.value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            style={[
+              styles.segmentItem,
+              on && {
+                backgroundColor: colors.surface,
+                boxShadow: '0px 1px 3px rgba(0,0,0,0.15)',
+              },
+            ]}
+          >
+            <Txt style={{ fontFamily: fonts[700] }}>{o.label}</Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Settings: simulated Face ID unlock. Turning it on runs one (simulated) scan first. */
+function FaceIdSetting() {
+  const { colors } = useTheme();
+  const { account, setBiometricEnabled } = useAuth();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const on = !!account?.biometricEnabled;
+  const change = async (next: boolean) => {
+    if (!next) {
+      await setBiometricEnabled(false);
+      toast({ text: 'Face ID unlock is off' });
+      return;
+    }
+    setBusy(true);
+    const r = await biometrics.authenticate();
+    setBusy(false);
+    if (r.success) {
+      await setBiometricEnabled(true);
+      toast({ text: 'Face ID unlock is on' });
+    }
+  };
+  return (
+    <View style={styles.switchRow}>
+      <Txt variant="bodyLg">Unlock with Face ID</Txt>
+      <Switch
+        value={on || busy}
+        onValueChange={change}
+        disabled={busy}
+        trackColor={{ true: colors.brand, false: colors.line }}
+        accessibilityLabel="Unlock with Face ID"
+        accessibilityHint="Simulated in this demo. Skips the password at the start of a shift"
+      />
+    </View>
+  );
+}
+
+/** Read voice replies aloud with expo-speech. Off by default; the reply is always shown as text. */
+function SpeakRepliesSetting() {
+  const { colors } = useTheme();
+  const on = useSpeakReplies();
+  return (
+    <View style={styles.switchRow}>
+      <Txt variant="bodyLg">Speak voice replies</Txt>
+      <Switch
+        value={on}
+        onValueChange={voiceReplies.set}
+        trackColor={{ true: colors.brand, false: colors.line }}
+        accessibilityLabel="Speak voice replies"
+        accessibilityHint="Reads the voice command replies aloud"
+      />
+    </View>
+  );
+}
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'auto', label: 'Auto' },
@@ -271,8 +433,24 @@ function Footer({
   onSimulateOffline: (on: boolean) => void;
 }) {
   const { colors, preference, setPreference } = useTheme();
+  const { lock } = useAuth();
+  const { assignments } = useAssignments();
+  const router = useRouter();
+  /** Opens the job that's under way with the mic on, and "says" the phrase there. */
+  const sayOnTrip = (phrase: string) => {
+    const job = assignments.find(voiceAvailable);
+    if (!job) {
+      setResult('Voice works on a trip that is under way. Start one first (slide “I’m on the way”).');
+      return;
+    }
+    demoQueue.set(phrase);
+    router.push(`/assignment/${job.id}?voice=1`);
+  };
+  const { nextOutcome: nextFaceId } = useFaceIdPrompt();
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  // Collapsed by default: the debug tools are for demos, not part of the driver's settings.
+  const [debugOpen, setDebugOpen] = useState(false);
 
   const run = async (name: string, fn: () => Promise<unknown>, ok: string) => {
     setBusy(name);
@@ -294,55 +472,72 @@ function Footer({
         <Txt variant="label" color={colors.inkMuted}>
           Theme
         </Txt>
-        <View style={[styles.segment, { backgroundColor: colors.surface2 }]} accessibilityRole="radiogroup">
-          {THEME_OPTIONS.map((o) => {
-            const on = preference === o.value;
-            return (
-              <Pressable
-                key={o.value}
-                onPress={() => setPreference(o.value)}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                style={[styles.segmentItem, on && { backgroundColor: colors.surface, boxShadow: '0px 1px 3px rgba(0,0,0,0.15)' }]}
-              >
-                <Txt style={{ fontFamily: fonts[700] }}>{o.label}</Txt>
-              </Pressable>
-            );
-          })}
-        </View>
+        <Segmented options={THEME_OPTIONS} value={preference} onChange={setPreference} label="Theme" />
       </View>
+      <FaceIdSetting />
+      <SpeakRepliesSetting />
 
       {DEBUG_TOOLS && token ? (
         <View style={[styles.debug, { borderColor: colors.line }]}>
-          <Txt variant="label" color={colors.inkMuted}>
-            Debug · simulate dispatch
-          </Txt>
-          <Button
-            label="Dispatcher changes next job"
-            variant="outline"
-            loading={busy === 'change'}
-            onPress={() => run('change', () => api.debugDispatcherChange(token), 'Change sent. It pops up as soon as the app syncs.')}
-          />
-          <Button
-            label="Reset mock data"
-            variant="outline"
-            loading={busy === 'reset'}
-            onPress={() => run('reset', () => api.debugReset(), 'Server data reset to seed.')}
-          />
-          <View style={styles.switchRow}>
-            <Txt variant="bodyLg">Simulate offline</Txt>
-            <Switch
-              value={simulateOffline}
-              onValueChange={onSimulateOffline}
-              trackColor={{ true: colors.brand, false: colors.line }}
-              accessibilityLabel="Simulate offline"
-              accessibilityHint="Makes every request fail as if the phone had no signal"
-            />
-          </View>
-          {result ? (
-            <Txt variant="caption" color={colors.inkMuted}>
-              {result}
+          <Pressable
+            onPress={() => setDebugOpen((o) => !o)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: debugOpen }}
+            accessibilityLabel={`Debug, simulate dispatch${simulateOffline ? ', offline simulation on' : ''}`}
+            hitSlop={8}
+            style={styles.debugHeader}
+          >
+            <Txt variant="label" color={colors.inkMuted} style={{ flex: 1 }}>
+              Debug · simulate dispatch
+              {!debugOpen && simulateOffline ? ' · offline on' : ''}
             </Txt>
+            <Txt variant="label" color={colors.inkMuted} style={{ transform: [{ rotate: debugOpen ? '180deg' : '0deg' }] }}>
+              ▾
+            </Txt>
+          </Pressable>
+          {debugOpen ? (
+            <>
+              <Button
+                label="Dispatcher changes next job"
+                variant="outline"
+                loading={busy === 'change'}
+                onPress={() => run('change', () => api.debugDispatcherChange(token), 'Change sent. It pops up as soon as the app syncs.')}
+              />
+              <Button
+                label="Reset mock data"
+                variant="outline"
+                loading={busy === 'reset'}
+                onPress={() => run('reset', () => api.debugReset(), 'Server data reset to seed.')}
+              />
+              <View style={styles.switchRow}>
+                <Txt variant="bodyLg">Simulate offline</Txt>
+                <Switch
+                  value={simulateOffline}
+                  onValueChange={onSimulateOffline}
+                  trackColor={{ true: colors.brand, false: colors.line }}
+                  accessibilityLabel="Simulate offline"
+                  accessibilityHint="Makes every request fail as if the phone had no signal"
+                />
+              </View>
+              <View style={styles.themeRow}>
+                <Txt variant="bodyLg">Next Face ID</Txt>
+                <Segmented options={FACE_ID_OPTIONS} value={nextFaceId} onChange={faceIdPrompt.setNextOutcome} label="Next Face ID result" />
+              </View>
+              <Button label="Lock app (simulate relaunch)" variant="outline" onPress={lock} />
+              <Txt variant="label" color={colors.inkMuted} style={{ marginTop: space[2] }}>
+                Voice demo phrases
+              </Txt>
+              <View style={styles.chips}>
+                {DEMO_PHRASES.map((p) => (
+                  <PhraseChip key={p} phrase={p} onPress={() => sayOnTrip(p)} />
+                ))}
+              </View>
+              {result ? (
+                <Txt variant="caption" color={colors.inkMuted}>
+                  {result}
+                </Txt>
+              ) : null}
+            </>
           ) : null}
         </View>
       ) : null}
@@ -351,11 +546,43 @@ function Footer({
   );
 }
 
-
 const styles = StyleSheet.create({
-  content: { padding: space[4], paddingTop: space[5], maxWidth: 640, width: '100%', alignSelf: 'center' },
-  sync: { flexDirection: 'row', alignItems: 'center', gap: space[2] - 2, paddingHorizontal: space[5], paddingTop: space[2] + 2 },
-  syncDot: { width: 8, height: 8, borderRadius: 4 },
+  content: {
+    padding: space[4],
+    paddingTop: space[5],
+    maxWidth: 640,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[3],
+    height: 40,
+    paddingHorizontal: space[5],
+    marginTop: space[2],
+  },
+  headerTitle: {
+    flex: 1,
+    fontFamily: fonts[800],
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.3,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  avatarText: { fontFamily: fonts[700], fontSize: 15, lineHeight: 18 },
+  sheet: {
+    gap: space[3],
+    paddingHorizontal: space[5],
+    paddingBottom: space[4],
+  },
   dayHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -366,9 +593,39 @@ const styles = StyleSheet.create({
   },
   allDone: { paddingVertical: space[2], paddingHorizontal: space[1] },
   footer: { marginTop: 40, gap: space[3] },
-  themeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] },
+  themeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space[3],
+  },
   segment: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
-  segmentItem: { minHeight: 44, minWidth: 64, paddingHorizontal: space[3], borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  debug: { gap: space[2], padding: space[3], borderRadius: radius.md, borderWidth: 1.5, borderStyle: 'dashed' },
-  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56 },
+  segmentItem: {
+    minHeight: 44,
+    minWidth: 64,
+    paddingHorizontal: space[3],
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  debugHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+    gap: space[2],
+  },
+  debug: {
+    gap: space[2],
+    padding: space[3],
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 56,
+  },
 });

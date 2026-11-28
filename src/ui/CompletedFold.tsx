@@ -105,8 +105,12 @@ export function CompletedFold({ dayKey, jobs, onOpenJob }: { dayKey: string; job
                 ]}
               >
                 <View style={styles.cardTop}>
-                  <Text style={[styles.plate, { color: colors.inkMuted }]}>{a.bus.plate}</Text>
-                  <Text style={[styles.times, { color: colors.inkMuted }]}>{actualTimes(a)}</Text>
+                  <Text style={[styles.plate, { color: colors.inkMuted }]} numberOfLines={1}>
+                    {a.bus.plate}
+                  </Text>
+                  <Text style={[styles.times, { color: colors.inkMuted }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                    {actualTimes(a)}
+                  </Text>
                 </View>
                 <Txt style={{ fontFamily: fonts[600], marginTop: space[1] }} numberOfLines={1}>
                   {short(a.start.place)} → {short(a.end.place)}
@@ -134,8 +138,8 @@ const styles = StyleSheet.create({
   measure: { position: 'absolute', left: 0, right: 0, top: 0, gap: space[2] + 2, paddingTop: space[2] + 2 },
   card: { borderRadius: 22, paddingVertical: space[4], paddingHorizontal: space[5], opacity: 0.75 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space[3] },
-  plate: { fontFamily: fonts[800], fontSize: 13, letterSpacing: 0.3 },
-  times: { fontFamily: fonts[700], fontSize: 14, fontVariant: ['tabular-nums'] },
+  plate: { flexShrink: 1, fontFamily: fonts[800], fontSize: 13, letterSpacing: 0.3 },
+  times: { flexShrink: 0, fontFamily: fonts[700], fontSize: 14, fontVariant: ['tabular-nums'] },
   fact: { fontFamily: fonts[600], fontSize: 14, marginTop: space[2] },
 });
 

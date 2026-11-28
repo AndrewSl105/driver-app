@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
-import { motion } from './theme';
+import { motion, tripMotion } from './theme';
 
 /**
  * The haptics map in one place. Every call is fire-and-forget and a no-op on web,
@@ -30,4 +30,16 @@ export const haptics = {
   reportSent: () => run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
   backOnline: () => run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
   selection: () => run(() => Haptics.selectionAsync()),
+  /** Two warning buzzes: a breakdown was reported (slider or voice). */
+  breakdownReported: () => {
+    run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning));
+    setTimeout(() => run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)), tripMotion.breakdownBuzzGap);
+  },
+  /** Any action taken by a voice command. */
+  voiceAction: () => run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
+  tripCompleted: () => run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
+  /** The simulated Face ID prompt: recognised / not recognised. */
+  faceIdSuccess: () => run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
+  faceIdFail: () => run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)),
+  loginFailed: () => run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)),
 };

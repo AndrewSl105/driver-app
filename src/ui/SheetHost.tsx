@@ -247,8 +247,10 @@ export function SheetHost({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [endToast]);
 
-  // ---- swipe down (non-blocking only)
+  // ---- swipe down (non-blocking only). The detector always wraps the body and is just disabled
+  // while blocking, so a sheet that switches `blocking` (voice: awaiting yes/no) keeps its state.
   const pan = usePanGesture({
+    enabled: !blocking,
     activeOffsetY: [-10, 10],
     failOffsetX: [-20, 20],
     onUpdate: (e) => {
@@ -327,7 +329,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
           </Animated.View>
         ) : null}
 
-        {sheetBody ? (blocking ? sheetBody : <GestureDetector gesture={pan}>{sheetBody}</GestureDetector>) : null}
+        {sheetBody ? <GestureDetector gesture={pan}>{sheetBody}</GestureDetector> : null}
 
         {toast?.render ? (
           <Animated.View

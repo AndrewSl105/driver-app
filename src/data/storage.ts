@@ -12,7 +12,18 @@ const keys = {
   // and a driver who logs out with unsynced updates gets them back on the next login.
   assignments: (driverId: string) => `driver-app/${SCHEMA}/${driverId}/assignments`,
   theme: `driver-app/${SCHEMA}/theme`,
+  speakReplies: `driver-app/${SCHEMA}/voice-speak-replies`,
+  account: (driverId: string) => `driver-app/${SCHEMA}/${driverId}/account`,
 };
+
+/** Per driver: how they signed in last and their (simulated) Face ID choice. */
+export interface AccountPrefs {
+  /** The phone or email last used to sign in, to pre-fill the form after a failed unlock. */
+  identifier: string;
+  /** The "Unlock with Face ID next time?" sheet was shown once: never ask again. */
+  biometricOffered: boolean;
+  biometricEnabled: boolean;
+}
 
 type ThemePreference = 'auto' | 'day' | 'night';
 
@@ -45,4 +56,11 @@ export const storage = {
     return v === 'auto' || v === 'day' || v === 'night' ? v : null;
   },
   saveTheme: (p: ThemePreference) => AsyncStorage.setItem(keys.theme, JSON.stringify(p)),
+
+  /** Voice: read replies aloud (expo-speech). Off unless the driver turned it on. */
+  loadSpeakReplies: async () => (await readJson<boolean>(keys.speakReplies)) === true,
+  saveSpeakReplies: (on: boolean) => AsyncStorage.setItem(keys.speakReplies, JSON.stringify(on)),
+
+  loadAccount: (driverId: string) => readJson<AccountPrefs>(keys.account(driverId)),
+  saveAccount: (driverId: string, prefs: AccountPrefs) => AsyncStorage.setItem(keys.account(driverId), JSON.stringify(prefs)),
 };

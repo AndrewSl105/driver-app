@@ -10,6 +10,8 @@ import {
   tripPunctuality,
   WAIT_BEFORE,
 } from '../src/domain/routeProgress';
+import { stopDelayMinutes } from '../src/domain/itinerary';
+import { completionDelayMinutes, shownDelayMinutes } from '../src/domain/schedule';
 import type { Assignment } from '../src/domain/types';
 
 const T = (hhmm: string, day = '02') => `2026-12-${day}T${hhmm}:00+01:00`;
@@ -172,4 +174,25 @@ test('header punctuality: nothing before the trip, schedule while in progress, d
   assert.deepEqual(tripPunctuality(running, at('15:52')), { kind: 'late', minutes: 7 });
   const done = job({ status: 'completed', statusHistory: [{ status: 'completed', at: T('16:28') }] });
   assert.deepEqual(tripPunctuality(done, at('16:30')), { kind: 'late', minutes: 8 });
+});
+
+test('punctuality never says "N min early" for N > 15: that is a data or testing artefact, not information', () => {
+  assert.equal(shownDelayMinutes(-15), -15);
+  assert.equal(shownDelayMinutes(-16), null);
+  assert.equal(shownDelayMinutes(25), 25, 'lateness is untouched');
+
+  const startedAt = (hhmm: string) => job({ status: 'in_progress', statusHistory: [{ status: 'in_progress', at: T(hhmm) }] });
+  assert.equal(tripPunctuality(startedAt('12:18'), at('12:20')), null, '192 min early shows nothing');
+  assert.deepEqual(tripPunctuality(startedAt('15:15'), at('15:20')), { kind: 'early', minutes: 15 });
+  assert.equal(tripPunctuality(startedAt('15:14'), at('15:20')), null);
+
+  const checkedIn = (iso: string) =>
+    job({ status: 'in_progress', itinerary: job().itinerary.map((s, i) => (i === 0 ? { ...s, passedAt: iso } : s)) });
+  assert.equal(stopDelayMinutes(checkedIn(T('12:18')), 0), null);
+  assert.equal(stopDelayMinutes(checkedIn(T('15:20')), 0), -10);
+
+  const doneAt = (hhmm: string) => job({ status: 'completed', statusHistory: [{ status: 'completed', at: T(hhmm) }] });
+  assert.deepEqual(tripPunctuality(doneAt('16:05'), at('16:30')), { kind: 'early', minutes: 15 });
+  assert.equal(tripPunctuality(doneAt('16:04'), at('16:30')), null);
+  assert.equal(completionDelayMinutes(doneAt('13:08')), null);
 });

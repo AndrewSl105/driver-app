@@ -14,7 +14,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AssignmentsProvider } from '../state/AssignmentsContext';
 import { AuthProvider, useAuth } from '../state/AuthContext';
+import { AuthPrompts } from '../ui/AuthPrompts';
 import { ChangeAlert } from '../ui/ChangeAlert';
+import { FaceIdModal } from '../ui/FaceIdModal';
 import { NoticeToasts } from '../ui/NoticeToasts';
 import { OfflineShadeProvider } from '../ui/OfflineShade';
 import { SheetHost } from '../ui/SheetHost';
@@ -42,6 +44,8 @@ export default function RootLayout() {
         <ThemeProvider>
           <AuthProvider>
             <Navigator fontsReady={fontsLoaded || !!fontError} />
+            {/* Simulated Face ID prompt: above every sheet and both navigation trees. */}
+            <FaceIdModal />
           </AuthProvider>
         </ThemeProvider>
       </SafeAreaProvider>
@@ -50,9 +54,11 @@ export default function RootLayout() {
 }
 
 function Navigator({ fontsReady }: { fontsReady: boolean }) {
-  const { session, logout } = useAuth();
+  const { session, locked, logout } = useAuth();
   const { colors, ready: themeReady } = useTheme();
   const ready = fontsReady && themeReady && session !== undefined;
+  // A locked session (simulated Face ID on) stays on the login route: the list never renders underneath.
+  const signedIn = !!session && !locked;
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
@@ -62,12 +68,27 @@ function Navigator({ fontsReady }: { fontsReady: boolean }) {
 
   const stack = (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
-      <Stack.Protected guard={!session}>
+      <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" />
       </Stack.Protected>
-      <Stack.Protected guard={!!session}>
+      <Stack.Protected guard={signedIn}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="assignment/[id]" />
+        <Stack.Screen
+          name="assignment/[id]"
+          options={{
+            headerShown: false, // the screen draws its own header (JobHeader)
+            // Push: comes in from the right. Pop: leaves to the right while the list returns from the
+            // left. On iOS this resolves to the native push/pop with its parallax.
+            animation: 'slide_from_right',
+            gestureEnabled: true, // iOS swipe-back
+            // iOS: swipe back from anywhere, not just the edge. Already the default on iOS 26+. On iOS 18
+            // and below react-native-screens drives this gesture with `simple_push`, so a swipe-back there
+            // has no parallax (the Back button still runs the native pop).
+            fullScreenGestureEnabled: true,
+            // No animationDuration: in react-native-screens it is iOS-only and ignored for the default
+            // push/pop; Android's slide_from_right uses fixed native tweens. Both platforms keep native timing.
+          }}
+        />
       </Stack.Protected>
     </Stack>
   );
@@ -80,7 +101,7 @@ function Navigator({ fontsReady }: { fontsReady: boolean }) {
     </>
   );
 
-  if (!session) return chrome(<SheetHost>{stack}</SheetHost>);
+  if (!signedIn || !session) return chrome(<SheetHost>{stack}</SheetHost>);
 
   // Keyed by driver: switching accounts starts from that driver's own cached data and outbox.
   return chrome(
@@ -90,6 +111,7 @@ function Navigator({ fontsReady }: { fontsReady: boolean }) {
           {stack}
           <ChangeAlert />
           <NoticeToasts />
+          <AuthPrompts />
         </SheetHost>
       </OfflineShadeProvider>
     </AssignmentsProvider>,

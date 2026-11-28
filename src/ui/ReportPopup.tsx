@@ -3,10 +3,10 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { formatClockAt } from '../domain/schedule';
 import type { ReportCode } from '../domain/types';
 import { useAssignments } from '../state/AssignmentsContext';
+import { Button } from './components';
 import { CountdownRing } from './CountdownRing';
 import { haptics } from './haptics';
 import { ReportIcon } from './icons/ReportIcons';
-import type { ToastControl } from './SheetHost';
 import { fonts, radius, space, tripMotion, useTheme } from './theme';
 
 /**
@@ -22,24 +22,8 @@ export const REPORT_TITLE: Record<ReportCode, string> = {
   breakdown: 'Breakdown',
 };
 
-/**
- * The popup after a report: what was sent, how far it got (Sending… → Delivered → Seen), and a
- * 5 s Undo. Follows the outbox live, so offline it says "Waiting for signal" until the op goes out.
- */
-export function ReportPopup({
-  control,
-  code,
-  reportId,
-  offsetMinutes,
-  onUndo,
-}: {
-  control: ToastControl;
-  code: ReportCode;
-  reportId: string;
-  /** The job's UTC offset, for "Delivered · 15:41". */
-  offsetMinutes: number;
-  onUndo: () => void;
-}) {
+/** Where a sent report stands (shown in the report sheet): Sending… / Waiting for signal → Delivered · 15:41 → Seen. */
+function useReportStatus(code: ReportCode, reportId: string, offsetMinutes: number) {
   const { colors } = useTheme();
   const { server, offline } = useAssignments();
   const breakdown = code === 'breakdown';
@@ -58,23 +42,6 @@ export function ReportPopup({
     return () => clearTimeout(t);
   }, [deliveredAt]);
 
-  const [undoOpen, setUndoOpen] = useState(true);
-  const [cancelled, setCancelled] = useState(false);
-
-  if (cancelled) {
-    return (
-      <View style={styles.row} accessibilityRole="alert">
-        <View style={[styles.iconTile, { backgroundColor: colors.surface2 }]}>
-          <Text style={[styles.undoGlyph, { color: colors.inkMuted }]}>↺</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: colors.ink }]}>Report cancelled</Text>
-          <Text style={[styles.line, { color: colors.inkMuted }]}>Dispatch was told to ignore it</Text>
-        </View>
-      </View>
-    );
-  }
-
   const at = deliveredAt ? formatClockAt(deliveredAt, offsetMinutes) : '';
   let dot = colors.inkMuted;
   let line: string;
@@ -88,76 +55,105 @@ export function ReportPopup({
     line = breakdown ? 'Dispatch will call you within 2 min' : 'Seen by dispatch ✓';
     dot = breakdown ? colors.danger : colors.success;
   }
+  return { breakdown, pending, offline, seen, line, dot };
+}
+
+export const REPORT_SHEET_ID = 'report';
+
+/**
+ * The feedback after a report, in the large bottom sheet: a big icon, what was sent, how far it got
+ * (follows the outbox live, so offline it says "Waiting for signal"), a 5 s Undo and Done. It closes
+ * by itself after 5.2 s (1.6 s once cancelled), so a driver never has to dismiss it.
+ */
+export function ReportSheet({
+  code,
+  reportId,
+  offsetMinutes,
+  onUndo,
+  onClose,
+}: {
+  code: ReportCode;
+  reportId: string;
+  offsetMinutes: number;
+  onUndo: () => void;
+  onClose: () => void;
+}) {
+  const { colors } = useTheme();
+  const { breakdown, pending, offline, seen, line, dot } = useReportStatus(code, reportId, offsetMinutes);
+  const [undoOpen, setUndoOpen] = useState(true);
+  const [cancelled, setCancelled] = useState(false);
+
+  // Auto-close, restarted with the short "cancelled" time after an Undo.
+  useEffect(() => {
+    const t = setTimeout(onClose, cancelled ? tripMotion.cancelledNotice : tripMotion.popupVisible);
+    return () => clearTimeout(t);
+  }, [cancelled, onClose]);
+
+  const tileBg = cancelled ? colors.surface2 : breakdown ? colors.danger : colors.warn;
+  const title = cancelled ? 'Report cancelled' : breakdown ? 'Breakdown reported' : `${REPORT_TITLE[code]} · sent to dispatch`;
+  const status = cancelled ? 'Dispatch was told to ignore it' : line;
 
   return (
-    <View style={styles.row} accessibilityRole="alert" accessibilityLabel={`${REPORT_TITLE[code]} reported. ${line}`}>
-      <View style={[styles.iconTile, { backgroundColor: breakdown ? colors.danger : colors.warn }]}>
-        <ReportIcon
-          code={code}
-          size={28}
-          color={breakdown ? '#ffffff' : colors.onWarn}
-          badgeInk={breakdown ? colors.danger : colors.warn}
-          mode="live"
-        />
+    <View style={styles.sheet}>
+      <View style={[styles.sheetIcon, { backgroundColor: tileBg }]}>
+        {cancelled ? (
+          <Text style={[styles.sheetUndoGlyph, { color: colors.inkMuted }]}>↺</Text>
+        ) : (
+          <ReportIcon code={code} size={48} color={breakdown ? '#ffffff' : colors.onWarn} badgeInk={breakdown ? colors.danger : colors.warn} mode="live" />
+        )}
       </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.title, { color: colors.ink }]} numberOfLines={2}>
-          {breakdown ? 'Breakdown reported' : `${REPORT_TITLE[code]} · sent to dispatch`}
-        </Text>
-        <View style={styles.status}>
-          {pending && !offline ? (
-            <ActivityIndicator size="small" color={colors.inkMuted} style={styles.spinner} />
-          ) : (
-            <View style={[styles.dot, { backgroundColor: dot }]} />
-          )}
-          <Text style={[styles.line, { color: seen && !breakdown ? colors.success : colors.inkMuted }]} numberOfLines={1}>
-            {line}
-          </Text>
-        </View>
+      <Text style={[styles.sheetTitle, { color: colors.ink }]} accessibilityRole="header">
+        {title}
+      </Text>
+      <View style={styles.sheetStatus} accessible accessibilityLiveRegion="polite" accessibilityLabel={status}>
+        {!cancelled && pending && !offline ? (
+          <ActivityIndicator size="small" color={colors.inkMuted} />
+        ) : (
+          <View style={[styles.sheetDot, { backgroundColor: cancelled ? colors.inkMuted : dot }]} />
+        )}
+        <Text style={[styles.sheetLine, { color: !cancelled && seen && !breakdown ? colors.success : colors.inkMuted }]}>{status}</Text>
       </View>
-      {undoOpen ? (
-        <Pressable
-          onPress={() => {
-            haptics.selection();
-            onUndo();
-            setCancelled(true);
-            control.holdFor(tripMotion.cancelledNotice);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Undo report"
-          hitSlop={6}
-          style={[styles.undo, { backgroundColor: colors.surface2 }]}
-        >
-          <CountdownRing
-            durationMs={tripMotion.undoWindow}
-            size={18}
-            color={colors.ink}
-            track={colors.line}
-            onEnd={() => setUndoOpen(false)}
-          />
-          <Text style={[styles.undoText, { color: colors.ink }]}>Undo</Text>
-        </Pressable>
-      ) : null}
+
+      <View style={styles.sheetActions}>
+        {undoOpen && !cancelled ? (
+          <Pressable
+            onPress={() => {
+              haptics.selection();
+              onUndo();
+              setCancelled(true);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Undo report"
+            style={[styles.sheetUndo, { backgroundColor: colors.surface2 }]}
+          >
+            <CountdownRing durationMs={tripMotion.undoWindow} size={22} color={colors.ink} track={colors.line} onEnd={() => setUndoOpen(false)} />
+            <Text style={[styles.sheetUndoText, { color: colors.ink }]}>Undo</Text>
+          </Pressable>
+        ) : null}
+        <Button label="Done" size="large" onPress={onClose} style={{ flex: 1 }} />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
-  iconTile: { width: 52, height: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  undoGlyph: { fontFamily: fonts[800], fontSize: 24 },
-  title: { fontFamily: fonts[800], fontSize: 16, lineHeight: 20 },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
-  spinner: { transform: [{ scale: 0.7 }], width: 10, height: 10 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  line: { fontFamily: fonts[600], fontSize: 13, lineHeight: 17, flexShrink: 1 },
-  undo: {
-    minHeight: 44,
-    borderRadius: 12,
-    paddingHorizontal: space[3],
+  sheet: { alignItems: 'center', paddingTop: space[2] },
+  sheetIcon: { width: 96, height: 96, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
+  sheetUndoGlyph: { fontFamily: fonts[800], fontSize: 40 },
+  sheetTitle: { fontFamily: fonts[800], fontSize: 24, lineHeight: 30, letterSpacing: -0.3, textAlign: 'center', marginTop: space[4] },
+  sheetStatus: { flexDirection: 'row', alignItems: 'center', gap: space[2], marginTop: space[2], minHeight: 24 },
+  sheetDot: { width: 10, height: 10, borderRadius: 5 },
+  sheetLine: { fontFamily: fonts[600], fontSize: 16, lineHeight: 22, textAlign: 'center', flexShrink: 1 },
+  sheetActions: { flexDirection: 'row', alignSelf: 'stretch', gap: space[3], marginTop: space[6] },
+  sheetUndo: {
+    minHeight: 72,
+    minWidth: 120,
+    borderRadius: radius.md,
+    paddingHorizontal: space[4],
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    gap: space[2],
   },
-  undoText: { fontFamily: fonts[800], fontSize: 15 },
+  sheetUndoText: { fontFamily: fonts[800], fontSize: 18 },
 });

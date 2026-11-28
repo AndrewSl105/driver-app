@@ -1,21 +1,21 @@
 import { StyleSheet, View } from 'react-native';
-import { REPORT_COOLDOWN_MS } from '../domain/reports';
+import { activeReport as findActiveReport, openBreakdown } from '../domain/reports';
 import { formatClockAt, parseWallClock } from '../domain/schedule';
 import type { Assignment, ReportCode } from '../domain/types';
 import { useAssignments } from '../state/AssignmentsContext';
 import { BreakdownSlide } from './BreakdownSlide';
 import { CallRow } from './CallRow';
 import { haptics } from './haptics';
-import { ReportPopup, REPORT_TITLE } from './ReportPopup';
+import { REPORT_SHEET_ID, REPORT_TITLE, ReportSheet } from './ReportPopup';
 import { ReportTile } from './ReportTile';
-import { useToast } from './SheetHost';
-import { space, tripMotion, useTheme } from './theme';
+import { useSheet } from './SheetHost';
+import { space, useTheme } from './theme';
 
 const TILES: ReportCode[] = ['delay_10', 'traffic', 'passenger_issue'];
 
 /**
  * "Need help?": a recessed panel with three one-tap reports, a breakdown slider and a quiet call row.
- * Every report goes out at once through the offline queue and raises a popup with a 5 s Undo
+ * Every report goes out at once through the offline queue and opens the large bottom sheet with a 5 s Undo
  * (which withdraws the queued op, or tells dispatch to ignore it if it already went out).
  */
 export function DispatchPanel({
@@ -35,35 +35,35 @@ export function DispatchPanel({
 }) {
   const { colors } = useTheme();
   const { sendReport, cancelReport } = useAssignments();
-  const toast = useToast();
+  const sheet = useSheet();
   const offset = parseWallClock(a.start.time).offsetMinutes;
 
-  const reports = a.reports ?? [];
-  const activeReport = (code: ReportCode) =>
-    reports.find((r) => r.code === code && now - Date.parse(r.at) < REPORT_COOLDOWN_MS);
-  // A breakdown stays active until it's undone (or, later, resolved by dispatch).
-  const breakdown = [...reports].reverse().find((r) => r.code === 'breakdown');
+  const activeReport = (code: ReportCode) => findActiveReport(a.reports, code, now);
+  const breakdown = openBreakdown(a.reports);
 
   const send = (code: ReportCode) => {
     const reportId = sendReport(a.id, code);
     if (!reportId) return;
-    toast({
-      durationMs: tripMotion.popupVisible,
-      render: (control) => (
-        <ReportPopup
-          control={control}
+    const close = () => sheet.close(REPORT_SHEET_ID);
+    // One report sheet at a time: a newer report replaces the open one (keyed, so it starts fresh).
+    sheet.open({
+      id: REPORT_SHEET_ID,
+      accessibilityLabel: `${REPORT_TITLE[code]} reported`,
+      render: () => (
+        <ReportSheet
+          key={reportId}
           code={code}
           reportId={reportId}
           offsetMinutes={offset}
           onUndo={() => cancelReport(a.id, reportId)}
+          onClose={close}
         />
       ),
     });
   };
 
   const reportBreakdown = () => {
-    haptics.holdComplete('danger');
-    setTimeout(() => haptics.holdComplete('danger'), tripMotion.breakdownBuzzGap);
+    haptics.breakdownReported();
     send('breakdown');
   };
 

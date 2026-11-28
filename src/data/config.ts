@@ -15,7 +15,12 @@ function resolveApiUrl(): string {
 
   if (Platform.OS === 'web') return `http://localhost:${API_PORT}`;
 
-  const host = Constants.expoConfig?.hostUri?.split(':')[0];
+  const hostUri = Constants.expoConfig?.hostUri;
+  // `expo start --tunnel` gives a host without a port (e.g. xyz-8081.exp.direct). Only Metro is
+  // reachable through it, so go via Metro's /mock-api proxy (see metro.config.js).
+  if (hostUri && !hostUri.includes(':')) return `https://${hostUri}/mock-api`;
+
+  const host = hostUri?.split(':')[0];
   if (host && host !== 'localhost' && host !== '127.0.0.1') return `http://${host}:${API_PORT}`;
 
   return Platform.OS === 'android' ? `http://10.0.2.2:${API_PORT}` : `http://localhost:${API_PORT}`;
@@ -23,6 +28,6 @@ function resolveApiUrl(): string {
 
 export const API_URL = resolveApiUrl();
 export const REQUEST_TIMEOUT_MS = 8_000;
-export const SYNC_INTERVAL_MS = 15_000;
+export { SYNC_INTERVAL_MS } from '../domain/connection';
 /** Debug tools (dispatcher simulation, reset). On by default because this is a mock app. */
 export const DEBUG_TOOLS = process.env.EXPO_PUBLIC_DEBUG_TOOLS !== 'false';

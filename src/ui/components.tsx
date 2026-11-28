@@ -136,33 +136,42 @@ export function Button({
   );
 }
 
+/** A text-only button (52 px): secondary actions that shouldn't compete with the primary one. */
+export function GhostButton({
+  label,
+  onPress,
+  color,
+  disabled,
+  accessibilityHint,
+}: {
+  label: string;
+  onPress: () => void;
+  color?: string;
+  disabled?: boolean;
+  accessibilityHint?: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
+      style={({ pressed }) => [styles.ghost, pressed && { backgroundColor: colors.surface2 }, disabled && { opacity: 0.4 }]}
+    >
+      <Text style={[styles.ghostText, { color: color ?? colors.ink }]} numberOfLines={2}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 // ---------------------------------------------------------------- surfaces
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { colors, scheme } = useTheme();
   return <View style={[styles.card, { backgroundColor: colors.surface }, cardChrome(colors, scheme), style]}>{children}</View>;
-}
-
-/** Inner fact, two per row: "Passengers 42". */
-export function Tile({ label, value, detail, tone }: { label: string; value: string; detail?: string; tone?: string }) {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.tile, { backgroundColor: colors.surface2 }]} accessible accessibilityLabel={`${label}: ${value}${detail ? `, ${detail}` : ''}`}>
-      <Txt variant="caption" color={colors.inkMuted}>
-        {label}
-      </Txt>
-      <Txt style={styles.tileValue}>{value}</Txt>
-      {detail ? (
-        <Txt variant="caption" color={tone ?? colors.inkMuted}>
-          {detail}
-        </Txt>
-      ) : null}
-    </View>
-  );
-}
-
-export function Tiles({ children }: { children: ReactNode }) {
-  return <View style={styles.tiles}>{children}</View>;
 }
 
 export function SectionLabel({ children }: { children: ReactNode }) {
@@ -218,19 +227,21 @@ export function PulseRing({
   diameter,
   delay = 0,
   maxScale = 2.4,
+  duration = motion.pulse,
 }: {
   color: string;
   diameter: number;
   delay?: number;
   maxScale?: number;
+  duration?: number;
 }) {
   const reduced = useReducedMotion();
   const p = useSharedValue(0);
   useEffect(() => {
     if (reduced) return;
-    p.set(withDelay(delay, withRepeat(withTiming(1, { duration: motion.pulse, easing: easing.out }), -1, false)));
+    p.set(withDelay(delay, withRepeat(withTiming(1, { duration, easing: easing.out }), -1, false)));
     return () => cancelAnimation(p);
-  }, [reduced, delay, p]);
+  }, [reduced, delay, duration, p]);
   const style = useAnimatedStyle(() => ({
     opacity: 0.7 * (1 - p.get()),
     transform: [{ scale: 1 + (maxScale - 1) * p.get() }],
@@ -398,10 +409,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: space[4],
   },
   buttonText: { fontFamily: fonts[700], textAlign: 'center' },
+  ghost: { minHeight: 52, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[4] },
+  ghostText: { fontFamily: fonts[700], fontSize: 16, textAlign: 'center' },
   card: { borderRadius: radius.lg, padding: space[5] },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] + 2 },
-  tile: { flexGrow: 1, flexBasis: '45%', borderRadius: radius.md, paddingVertical: space[2] + 2, paddingHorizontal: space[3] + 2, alignItems: 'center' },
-  tileValue: { fontFamily: fonts[800], fontSize: 22, lineHeight: 28, marginTop: 2 },
   sectionLabel: { marginTop: space[5], marginBottom: space[2], marginHorizontal: space[1] },
   empty: { alignItems: 'center', paddingVertical: 64, paddingHorizontal: space[6] },
   pill: {

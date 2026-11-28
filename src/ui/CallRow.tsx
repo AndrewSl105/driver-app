@@ -13,6 +13,11 @@ import Animated, {
 import { formatPhone } from '../domain/phone';
 import { fonts, radius, space, useTheme } from './theme';
 
+/** Opens the phone app on dispatch's number (the call row and the voice command "call dispatch"). */
+export function dialDispatch(phone: string) {
+  Linking.openURL(`tel:${phone}`).catch(() => {});
+}
+
 /**
  * "Call dispatch" as a quiet row: on screen at all times, but never louder than the primary action.
  * After a breakdown report it turns urgent (yellow, phone wiggling) until the report is undone.
@@ -45,7 +50,7 @@ export function CallRow({ phone, urgent, animate }: { phone: string; urgent: boo
   const pretty = formatPhone(phone);
   return (
     <Pressable
-      onPress={() => Linking.openURL(`tel:${phone}`).catch(() => {})}
+      onPress={() => dialDispatch(phone)}
       accessibilityRole="button"
       accessibilityLabel={`Call dispatch, ${pretty}`}
       style={({ pressed }) => [styles.row, { backgroundColor: urgent ? colors.warn : colors.surface }, pressed && { opacity: 0.85 }]}

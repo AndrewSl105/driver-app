@@ -1,12 +1,10 @@
-import { useIsFocused, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatPunctuality } from '../../domain/itinerary';
-import { tripPunctuality } from '../../domain/routeProgress';
-import { durationMinutes, endDayOffset, formatDate, formatDuration, parseWallClock } from '../../domain/schedule';
+import { durationMinutes, endDayOffset, formatDuration, parseWallClock } from '../../domain/schedule';
 import { advanceBlockedReason, NEXT_ACTION_LABEL, nextStatus, STATUS_LABEL } from '../../domain/status';
-import type { Assignment } from '../../domain/types';
+import type { ReportCode } from '../../domain/types';
 import { useAssignment, useAssignments } from '../../state/AssignmentsContext';
 import { useAuth } from '../../state/AuthContext';
 import { BOARDING_SHEET_ID, BOARDING_SHEET_PRIORITY, BoardingSheet } from '../../ui/BoardingDialog';
@@ -14,11 +12,8 @@ import {
   Card,
   EmptyState,
   panelStyle,
-  ScreenHeader,
   SectionLabel,
   StatusProgress,
-  Tile,
-  Tiles,
   Txt,
   useNow,
 } from '../../ui/components';
@@ -27,11 +22,17 @@ import { DiffHighlight } from '../../ui/DiffHighlight';
 import { DispatchPanel } from '../../ui/DispatchPanel';
 import { NowCard } from '../../ui/NowCard';
 import { StopsList } from '../../ui/StopsList';
+import { haptics } from '../../ui/haptics';
+import { JOB_PANEL_OVERLAP, JobHeader } from '../../ui/JobHeader';
 import { ItineraryTimeline } from '../../ui/ItineraryTimeline';
+import { VOICE_BAR_ESTIMATE, VoiceBar } from '../../ui/VoiceBar';
+import { VOICE_SHEET_ID, VoiceSheet, type VoiceActions } from '../../ui/VoiceSheet';
+import { voiceAvailable } from '../../voice/voicePlan';
 import { NavigateButton } from '../../ui/NavigateButton';
 import { recentChanges } from '../../ui/recentChanges';
 import { useSheet } from '../../ui/SheetHost';
 import { SlideToConfirm } from '../../ui/SlideToConfirm';
+import { VehicleCard } from '../../ui/VehicleCard';
 import { fonts, space, useTheme } from '../../ui/theme';
 
 const BLOCK_MESSAGE = {
@@ -40,13 +41,16 @@ const BLOCK_MESSAGE = {
 } as const;
 
 export default function AssignmentDetailsScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, voice } = useLocalSearchParams<{ id: string; voice?: string }>();
+  const router = useRouter();
   const assignment = useAssignment(id);
-  const { assignments, hydrated, outbox, advanceStatus, checkInStop, undoCheckIn } = useAssignments();
+  const { assignments, hydrated, outbox, advanceStatus, checkInStop, undoCheckIn, sendReport, cancelReport } = useAssignments();
   const focused = useIsFocused();
   // Completed from this screen: keep the trip layout with the success state instead of switching away.
   const [completedHere, setCompletedHere] = useState(false);
   const [flash, setFlash] = useState<{ index: number; key: number } | null>(null);
+  /** The voice bar's measured height (it includes the bottom safe area); null until laid out. */
+  const [voiceBarH, setVoiceBarH] = useState<number | null>(null);
 
   // Starting the trip happens AT the pickup, so the pickup counts as checked in. Done once, only
   // for a trip started from this screen (stamping an older trip with "now" would invent a delay),
@@ -79,11 +83,106 @@ export default function AssignmentDetailsScreen() {
     recentChanges.markPlayed(jobId, Number(v));
   }, [replayKey]);
 
+  // ---- the trip actions, shared by the buttons and by voice (no second code path)
+  const completeTrip = useCallback(() => {
+    if (!assignmentId) return;
+    // The list shows it as the hero for a moment, then folds it into "Completed".
+    completedFold.markCompleted(assignmentId);
+    advanceStatus(assignmentId, 'completed');
+    setCompletedHere(true);
+  }, [assignmentId, advanceStatus]);
+  const checkIn = useCallback(
+    (i: number) => {
+      if (assignmentId) checkInStop(assignmentId, i);
+    },
+    [assignmentId, checkInStop],
+  );
+  const undoStop = useCallback(
+    (i: number) => {
+      if (assignmentId) undoCheckIn(assignmentId, i);
+    },
+    [assignmentId, undoCheckIn],
+  );
+
+  // ---- voice: a shortcut on this screen while the trip is under way, never the only way
+  const voiceOpen = useRef(false);
+  const reopenVoice = useRef<(blocking: boolean) => void>(() => {});
+  const openVoice = useCallback(
+    (blocking = false) => {
+      if (!assignmentId) return;
+      const actions: VoiceActions = {
+        checkIn: (i) => {
+          checkIn(i);
+          setFlash({ index: i, key: Date.now() });
+        },
+        undoCheckIn: undoStop,
+        sendReport: (code: ReportCode) => sendReport(assignmentId, code),
+        cancelReport: (reportId) => cancelReport(assignmentId, reportId),
+        // Same as the breakdown slider: two warning buzzes, then the report.
+        reportBreakdown: () => {
+          haptics.breakdownReported();
+          sendReport(assignmentId, 'breakdown');
+        },
+        completeTrip,
+      };
+      voiceOpen.current = true;
+      sheet.open({
+        id: VOICE_SHEET_ID,
+        blocking,
+        accessibilityLabel: 'Voice command',
+        onDismiss: () => {
+          voiceOpen.current = false;
+        },
+        render: () => (
+          <VoiceSheet
+            assignmentId={assignmentId}
+            dispatchPhone={session?.dispatch.phone}
+            actions={actions}
+            // Re-opening the same id only swaps the spec: the sheet keeps its state.
+            onBlockingChange={(b) => {
+              if (voiceOpen.current) reopenVoice.current(b);
+            }}
+            onClose={() => sheet.close(VOICE_SHEET_ID)}
+          />
+        ),
+      });
+    },
+    [assignmentId, checkIn, undoStop, sendReport, cancelReport, completeTrip, sheet, session?.dispatch.phone],
+  );
+  useEffect(() => {
+    reopenVoice.current = openVoice;
+  }, [openVoice]);
+  const canVoice = !!assignment && voiceAvailable(assignment);
+
+  // Leaving the screen closes the mic.
+  useEffect(() => {
+    if (!focused && voiceOpen.current) sheet.close(VOICE_SHEET_ID);
+  }, [focused, sheet]);
+
+  // Debug "Voice demo phrases" open this screen with ?voice=1 and a queued phrase.
+  useEffect(() => {
+    if (voice !== '1' || !canVoice || !focused) return;
+    router.setParams({ voice: undefined });
+    openVoice();
+  }, [voice, canVoice, focused, openVoice, router]);
+
+  const voiceA11y = canVoice
+    ? {
+        accessibilityActions: [{ name: 'voice', label: 'Voice command' }],
+        onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => {
+          if (e.nativeEvent.actionName === 'voice') openVoice();
+        },
+      }
+    : {};
+  const dock = canVoice ? <VoiceBar onPress={() => openVoice()} onHeight={setVoiceBarH} /> : null;
+  // With the bar: exactly its measured height + 16, so nothing ever sits under it.
+  const barSpace = (voiceBarH ?? VOICE_BAR_ESTIMATE + insets.bottom) + space[4];
+
   if (!assignment) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
-        <ScreenHeader back title={hydrated ? 'Not found' : 'Loading…'} titleVariant="title" />
-        <View style={panelStyle(colors.bg)}>
+        <JobHeader title={hydrated ? 'Not found' : 'Loading…'} />
+        <View style={[panelStyle(colors.bg), styles.panel]}>
           <EmptyState
             title={hydrated ? 'Assignment not found' : 'Loading…'}
             body={hydrated ? 'It may have been removed or reassigned by dispatch.' : undefined}
@@ -130,17 +229,11 @@ export default function AssignmentDetailsScreen() {
   if (tripView) {
     const passedCount = a.itinerary.filter((st) => st.passedAt).length;
     return (
-      <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
-        <ScreenHeader
-          back
-          title={a.client}
-          titleVariant="title"
-          sub={<TripSub a={a} />}
-          right={<PunctualityChip a={a} now={now} />}
-        />
-        <View style={panelStyle(colors.bg)}>
-          {/* Extra bottom space so the report popup never covers the call row. */}
-          <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 112 }]}>
+      <View style={{ flex: 1, backgroundColor: colors.headerBg }} {...voiceA11y}>
+        <JobHeader title={a.client} />
+        <View style={[panelStyle(colors.bg), styles.panel]}>
+          {/* Bottom space: the voice bar's height + 16 (or room for the report popup without it). */}
+          <ScrollView contentContainerStyle={[styles.content, { paddingBottom: canVoice ? barSpace : insets.bottom + 112 }]}>
             {replay ? <DiffHighlight changes={replay} /> : null}
 
             <ZoneLabel left="Now" />
@@ -148,15 +241,10 @@ export default function AssignmentDetailsScreen() {
               assignment={a}
               now={now}
               completed={a.status === 'completed'}
-              onCheckIn={(i) => checkInStop(a.id, i)}
-              onUndoCheckIn={(i) => undoCheckIn(a.id, i)}
+              onCheckIn={checkIn}
+              onUndoCheckIn={undoStop}
               onPassed={(i) => setFlash({ index: i, key: Date.now() })}
-              onComplete={() => {
-                // The list shows it as the hero for a moment, then folds it into "Completed".
-                completedFold.markCompleted(a.id);
-                advanceStatus(a.id, 'completed');
-                setCompletedHere(true);
-              }}
+              onComplete={completeTrip}
             />
 
             <ZoneLabel left="Stops" right={`${passedCount} of ${a.itinerary.length} done`} />
@@ -171,12 +259,11 @@ export default function AssignmentDetailsScreen() {
               disabled={a.status === 'completed'}
             />
           </ScrollView>
+          {dock}
         </View>
       </View>
     );
   }
-
-  const sub = `${formatDate(startClock.date)} · ${a.bus.plate} · ${a.type}`;
 
   const statusCard = (
     <Card>
@@ -210,10 +297,10 @@ export default function AssignmentDetailsScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
-      <ScreenHeader back title={a.client} titleVariant="title" sub={sub} />
-      <View style={panelStyle(colors.bg)}>
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}>
+    <View style={{ flex: 1, backgroundColor: colors.headerBg }} {...voiceA11y}>
+      <JobHeader title={a.client} />
+      <View style={[panelStyle(colors.bg), styles.panel]}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: canVoice ? barSpace : insets.bottom + 48 }]}>
           {statusCard}
 
           {replay ? (
@@ -239,22 +326,8 @@ export default function AssignmentDetailsScreen() {
                 ) : null}
               </Card>
 
-              <View style={{ marginTop: space[3] }}>
-                <Tiles>
-                  <Tile
-                    label={a.boarded !== undefined ? 'Boarded' : 'Passengers'}
-                    value={a.boarded !== undefined ? `${a.boarded} / ${a.passengers}` : String(a.passengers)}
-                  />
-                  <Tile label="Bus" value={a.bus.plate} />
-                  <Tile
-                    label="Seats"
-                    value={String(a.bus.seats)}
-                    detail={a.passengers > a.bus.seats ? 'Too few: call dispatch' : undefined}
-                    tone={colors.danger}
-                  />
-                  <Tile label="Type" value={a.type === 'shuttle' ? 'Shuttle' : 'Transfer'} />
-                </Tiles>
-              </View>
+              <SectionLabel>Vehicle</SectionLabel>
+              <VehicleCard assignment={a} />
 
               {a.notes ? (
                 <>
@@ -267,13 +340,14 @@ export default function AssignmentDetailsScreen() {
 
               <SectionLabel>Itinerary</SectionLabel>
               <Card style={{ paddingBottom: space[3] }}>
-                <ItineraryTimeline assignment={a} onCheckIn={(i) => checkInStop(a.id, i)} />
+                <ItineraryTimeline assignment={a} onCheckIn={checkIn} />
               </Card>
 
               {a.status !== 'completed' ? dispatch : null}
             </>
           )}
         </ScrollView>
+        {dock}
       </View>
     </View>
   );
@@ -309,35 +383,6 @@ function LiveBoardingSheet({
   );
 }
 
-/** "Trip in progress · 56 on board": the one place this screen states the status. */
-function TripSub({ a }: { a: Assignment }) {
-  const { colors } = useTheme();
-  const onBoard = a.boarded ?? a.passengers;
-  return (
-    <Txt variant="caption" color={colors.onHeader} style={{ marginBottom: 2, opacity: 0.85 }} numberOfLines={1}>
-      {a.status === 'completed' ? 'Trip completed' : 'Trip in progress'} · {onBoard} on board
-    </Txt>
-  );
-}
-
-/** "On time" / "4 min late" / "6 min early" in the header, once. Hidden when there's nothing to say yet. */
-function PunctualityChip({ a, now }: { a: Assignment; now: number }) {
-  const { colors } = useTheme();
-  const p = tripPunctuality(a, now);
-  if (!p) return null;
-  const tone =
-    p.kind === 'late'
-      ? { fg: colors.routeLate, bg: 'rgba(255,107,107,0.18)' }
-      : p.kind === 'early'
-        ? { fg: colors.routeOnTime, bg: 'rgba(90,184,255,0.18)' }
-        : { fg: colors.routeDone, bg: 'rgba(61,214,140,0.18)' };
-  return (
-    <View style={[styles.chip, { backgroundColor: tone.bg }]} accessible accessibilityLabel={formatPunctuality(p)}>
-      <Text style={[styles.chipText, { color: tone.fg }]}>{formatPunctuality(p)}</Text>
-    </View>
-  );
-}
-
 /** Zone label: 13/800 caps muted, 20 above and 8 below, with an optional note on the right. */
 function ZoneLabel({ left, right }: { left: string; right?: string }) {
   const { colors } = useTheme();
@@ -355,10 +400,17 @@ function Place({ time, place, caption, plus = 0 }: { time: string; place: string
   const { colors } = useTheme();
   return (
     <View style={styles.place} accessible accessibilityLabel={`${caption}: ${time}${plus ? ' next day' : ''}, ${place}`}>
-      <Text style={[styles.placeTime, { color: colors.ink }]}>
-        {time}
-        {plus > 0 ? <Text style={[styles.plus, { color: colors.accentSky }]}> +{plus}</Text> : null}
-      </Text>
+      {/* "+1" on its own line: inline it pushed "HH:mm" past the column and wrapped it. */}
+      <View style={styles.placeTimeCol}>
+        <Text style={[styles.placeTime, { color: colors.ink }]} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_SCALE} adjustsFontSizeToFit minimumFontScale={0.7}>
+          {time}
+        </Text>
+        {plus > 0 ? (
+          <Text style={[styles.plus, { color: colors.accentSky }]} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_SCALE}>
+            +{plus} day
+          </Text>
+        ) : null}
+      </View>
       <View style={{ flex: 1 }}>
         <Txt variant="bodyLg">{place}</Txt>
         <Txt variant="caption" color={colors.inkMuted}>
@@ -369,13 +421,16 @@ function Place({ time, place, caption, plus = 0 }: { time: string; place: string
   );
 }
 
+/** "HH:mm" at 20/800 is about 61 px; the 72 px column holds it to ~1.15x, adjustsFontSizeToFit backs it up. */
+const TIME_MAX_SCALE = 1.15;
+
 const styles = StyleSheet.create({
+  panel: { marginTop: -JOB_PANEL_OVERLAP },
   content: { padding: space[4], paddingTop: space[5], maxWidth: 640, width: '100%', alignSelf: 'center' },
   place: { flexDirection: 'row', gap: space[3], alignItems: 'flex-start' },
-  placeTime: { width: 64, fontFamily: fonts[800], fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'] },
-  plus: { fontFamily: fonts[800], fontSize: 12 },
-  chip: { borderRadius: 999, paddingHorizontal: 11, paddingVertical: 7, alignSelf: 'center' },
-  chipText: { fontFamily: fonts[800], fontSize: 14, fontVariant: ['tabular-nums'] },
+  placeTimeCol: { width: 72, flexShrink: 0 },
+  placeTime: { fontFamily: fonts[800], fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'] },
+  plus: { fontFamily: fonts[800], fontSize: 12, lineHeight: 16 },
   zone: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 20, marginBottom: 8, marginHorizontal: space[1] },
   zoneLeft: { fontFamily: fonts[800], fontSize: 13, letterSpacing: 0.8, textTransform: 'uppercase' },
   zoneRight: { fontFamily: fonts[600], fontSize: 13 },

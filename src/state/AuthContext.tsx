@@ -1,43 +1,150 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, HttpError, NetworkError, setSimulateOffline } from '../data/api';
-import { storage } from '../data/storage';
+import { storage, type AccountPrefs } from '../data/storage';
 import type { Session } from '../domain/types';
+
+/** Why a password login failed: the screen highlights the password field only for `credentials`. */
+export class LoginError extends Error {
+  constructor(
+    message: string,
+    readonly kind: 'credentials' | 'network' | 'other',
+  ) {
+    super(message);
+  }
+}
+
+/** Shown once by the signed-in tree right after it mounts (its SheetHost is a fresh one). */
+export type PostLogin = 'password' | 'unlocked' | null;
 
 interface AuthValue {
   /** undefined while the stored session is being read */
   session: Session | null | undefined;
-  login: (identifier: string, password: string) => Promise<void>;
+  /**
+   * A saved session exists but the app is "locked": the driver must unlock (simulated Face ID) or
+   * type the password again. The assignments tree is not mounted while locked.
+   */
+  locked: boolean;
+  /** The signed-in (or locked) driver's prefs. */
+  account: AccountPrefs | null;
+  /** Checks the credentials with the server. Doesn't sign in yet, so the button can show "✓ Signed in" first. */
+  authenticate: (identifier: string, password: string) => Promise<Session>;
+  signIn: (session: Session, identifier: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Debug "Lock app (simulate relaunch)": back to Welcome back without killing the app. */
+  lock: () => void;
+  /** After a successful (simulated) Face ID scan. */
+  unlock: () => void;
+  /** "Not {name}? Switch account": clears the session and this driver's Face ID unlock. */
+  switchAccount: () => Promise<void>;
+  setBiometricEnabled: (on: boolean) => Promise<void>;
+  markBiometricOffered: () => Promise<void>;
+  postLogin: PostLogin;
+  consumePostLogin: () => void;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
 
+const blankAccount = (identifier = ''): AccountPrefs => ({ identifier, biometricOffered: false, biometricEnabled: false });
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [account, setAccount] = useState<AccountPrefs | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [postLogin, setPostLogin] = useState<PostLogin>(null);
+  const accountRef = useRef(account);
+  const sessionRef = useRef(session);
+  useEffect(() => {
+    accountRef.current = account;
+    sessionRef.current = session;
+  });
 
   useEffect(() => {
-    storage.loadSession().then(setSession);
+    // Session and prefs land in the same render, so a Face ID user never sees one frame of the list.
+    (async () => {
+      const s = await storage.loadSession();
+      const prefs = s ? await storage.loadAccount(s.driver.id) : null;
+      setAccount(prefs);
+      setLocked(!!s && !!prefs?.biometricEnabled);
+      setSession(s);
+    })();
   }, []);
 
-  const login = useCallback(async (identifier: string, password: string) => {
+  const updateAccount = useCallback(async (patch: Partial<AccountPrefs>) => {
+    const s = sessionRef.current;
+    if (!s) return;
+    const next = { ...(accountRef.current ?? blankAccount()), ...patch };
+    accountRef.current = next;
+    setAccount(next);
+    await storage.saveAccount(s.driver.id, next).catch(() => {});
+  }, []);
+
+  const authenticate = useCallback(async (identifier: string, password: string) => {
     try {
-      const s = await api.login(identifier, password);
-      await storage.saveSession(s);
-      setSession(s);
+      return await api.login(identifier, password);
     } catch (err) {
-      if (err instanceof HttpError && err.status === 401) throw new Error('Wrong phone/email or password.');
-      if (err instanceof NetworkError) throw new Error("Can't reach the server. Check your connection and try again.");
-      throw new Error('Something went wrong. Please try again.');
+      if (err instanceof HttpError && err.status === 401) throw new LoginError('Wrong phone/email or password.', 'credentials');
+      if (err instanceof NetworkError) throw new LoginError("Can't reach the server. Check your connection and try again.", 'network');
+      throw new LoginError('Something went wrong. Please try again.', 'other');
     }
+  }, []);
+
+  const signIn = useCallback(async (s: Session, identifier: string) => {
+    const prev = await storage.loadAccount(s.driver.id);
+    const prefs = { ...(prev ?? blankAccount()), identifier };
+    await Promise.all([storage.saveSession(s), storage.saveAccount(s.driver.id, prefs)]);
+    setAccount(prefs);
+    setLocked(false);
+    setPostLogin('password');
+    setSession(s);
   }, []);
 
   const logout = useCallback(async () => {
     setSimulateOffline(false); // otherwise the debug switch would make logging back in impossible
     await storage.clearSession();
+    setLocked(false);
+    setAccount(null);
     setSession(null);
   }, []);
 
-  const value = useMemo(() => ({ session, login, logout }), [session, login, logout]);
+  const lock = useCallback(() => {
+    if (!sessionRef.current) return;
+    setSimulateOffline(false);
+    setPostLogin(null);
+    setLocked(true);
+  }, []);
+
+  const unlock = useCallback(() => {
+    setPostLogin('unlocked');
+    setLocked(false);
+  }, []);
+
+  const switchAccount = useCallback(async () => {
+    await updateAccount({ biometricEnabled: false });
+    await logout();
+  }, [updateAccount, logout]);
+
+  const setBiometricEnabled = useCallback((on: boolean) => updateAccount({ biometricEnabled: on, biometricOffered: true }), [updateAccount]);
+  const markBiometricOffered = useCallback(() => updateAccount({ biometricOffered: true }), [updateAccount]);
+  const consumePostLogin = useCallback(() => setPostLogin(null), []);
+
+  const value = useMemo(
+    () => ({
+      session,
+      locked,
+      account,
+      authenticate,
+      signIn,
+      logout,
+      lock,
+      unlock,
+      switchAccount,
+      setBiometricEnabled,
+      markBiometricOffered,
+      postLogin,
+      consumePostLogin,
+    }),
+    [session, locked, account, authenticate, signIn, logout, lock, unlock, switchAccount, setBiometricEnabled, markBiometricOffered, postLogin, consumePostLogin],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
