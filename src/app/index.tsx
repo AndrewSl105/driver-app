@@ -1,48 +1,36 @@
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, SectionList, StyleSheet, Switch, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, RefreshControl, SectionList, StyleSheet, Switch, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
 import { api } from '../data/api';
 import { DEBUG_TOOLS } from '../data/config';
-import {
-  dateKeyAt,
-  durationMinutes,
-  endDayOffset,
-  findCurrentJob,
-  formatDate,
-  formatDuration,
-  formatRelativeStart,
-  groupByDay,
-  parseWallClock,
-} from '../domain/schedule';
-import { hasUnacknowledgedChange } from '../domain/status';
+import { findCurrentJob, formatDate, groupByDay } from '../domain/schedule';
 import type { Assignment } from '../domain/types';
 import { useAssignments } from '../state/AssignmentsContext';
 import { useAuth } from '../state/AuthContext';
-import { BusRoad } from '../ui/BusRoad';
-import { AllDone, CompletedCard, CompletedRow, Folding } from '../ui/CompletedJobs';
-import { completedFold, useCompletedFold, useLingeringIds } from '../ui/completedFold';
-import { storage } from '../data/storage';
-import { Button, EmptyState, Entrance, panelStyle, ScreenHeader, StatusPill, Txt, useNow } from '../ui/components';
-import {
-  cardChrome,
-  easing,
-  fonts,
-  motion,
-  radius,
-  space,
-  type as typeScale,
-  useTheme,
-  type Colors,
-  type Scheme,
-  type ThemePreference,
-} from '../ui/theme';
+import { CompactCard } from '../ui/CompactCard';
+import { CompletedFold } from '../ui/CompletedFold';
+import { completedFold, useCompletedFold, useLingeringIds } from '../ui/handoverStore';
+import { Button, EmptyState, Entrance, panelStyle, ScreenHeader, Txt, useNow } from '../ui/components';
+import { HeroCard } from '../ui/HeroCard';
+import { easing, fonts, functional, handover, motion, radius, space, useTheme, type ThemePreference } from '../ui/theme';
+
+type ListItem =
+  | { kind: 'hero'; a: Assignment; folding: boolean }
+  | { kind: 'job'; a: Assignment }
+  | { kind: 'all-done'; key: string }
+  | { kind: 'fold'; key: string; dayKey: string; jobs: Assignment[] };
+
+const itemKey = (item: ListItem) => ('a' in item ? item.a.id : item.key);
+const VIEWABILITY = { itemVisiblePercentThreshold: 10 };
 
 export default function AssignmentsScreen() {
   const { session, logout } = useAuth();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
   const {
     assignments,
     hydrated,
@@ -55,29 +43,11 @@ export default function AssignmentsScreen() {
     setSimulateOffline,
   } = useAssignments();
   const router = useRouter();
-  const now = useNow();
-
+  // The route border recomputes on this 15 s tick (and on every state change), not every frame.
+  const now = useNow(15_000);
   const days = useMemo(() => groupByDay(assignments, now), [assignments, now]);
-  const current = useMemo(() => findCurrentJob(assignments), [assignments]);
 
-  // ---- completed jobs fold into one row per day; expanding is remembered until the end of the day
-  const driverId = session?.driver.id;
-  const todayKey =
-    days.find((d) => d.title === 'Today')?.dateKey ??
-    (assignments[0] ? dateKeyAt(now, parseWallClock(assignments[0].start.time).offsetMinutes) : null);
-  const [expandedDay, setExpandedDay] = useState<string | null>(null);
-  useEffect(() => {
-    if (!driverId) return;
-    storage.loadCompletedExpandedDay(driverId).then(setExpandedDay);
-  }, [driverId]);
-  const expanded = !!todayKey && expandedDay === todayKey;
-  const toggleCompleted = () => {
-    const next = expanded ? null : todayKey;
-    setExpandedDay(next);
-    if (driverId) storage.saveCompletedExpandedDay(driverId, next).catch(() => {});
-  };
-
-  // A just-completed card stays a moment once the list is on screen, then folds into the row.
+  // ---- handover: a job completed in this session stays the hero for a moment, then folds away
   const foldVersion = useCompletedFold();
   const lingering = useLingeringIds();
   useFocusEffect(
@@ -88,26 +58,33 @@ export default function AssignmentsScreen() {
     }, [lingering]),
   );
 
+  const heroId = useMemo(() => {
+    void foldVersion; // fold phases live outside React state
+    const handingOver = assignments.find((a) => a.status === 'completed' && completedFold.phase(a.id));
+    return (handingOver ?? findCurrentJob(assignments))?.id ?? null;
+  }, [assignments, foldVersion]);
+
   const sections = useMemo(() => {
-    void foldVersion; // the fold phases live outside React state
+    void foldVersion;
     return days.map((d) => {
-      const open: ListItem[] = [];
-      const done: Assignment[] = [];
-      for (const a of d.data) {
-        if (a.status !== 'completed') open.push({ kind: 'job', a });
-        else if (completedFold.phase(a.id)) open.push({ kind: 'job', a, folding: completedFold.phase(a.id) === 'folding' });
-        else done.push(a);
-      }
       const items: ListItem[] = [];
-      if (open.length === 0 && done.length > 0 && d.title === 'Today') items.push({ kind: 'all-done', key: `${d.dateKey}-all-done` });
-      items.push(...open);
-      if (done.length) {
-        items.push({ kind: 'done-row', key: `${d.dateKey}-done`, count: done.length });
-        if (expanded) items.push(...done.map((a) => ({ kind: 'done-job' as const, a })));
-      }
+      const hero = d.data.find((a) => a.id === heroId);
+      const open = d.data.filter((a) => a.status !== 'completed' && a.id !== heroId);
+      const done = d.data.filter((a) => a.status === 'completed' && a.id !== heroId && !completedFold.phase(a.id));
+      if (hero) items.push({ kind: 'hero', a: hero, folding: completedFold.phase(hero.id) === 'folding' });
+      if (!hero && open.length === 0 && done.length > 0 && d.title === 'Today') items.push({ kind: 'all-done', key: `${d.dateKey}-all-done` });
+      items.push(...open.map((a) => ({ kind: 'job' as const, a })));
+      if (done.length) items.push({ kind: 'fold', key: `${d.dateKey}-fold`, dayKey: d.dateKey, jobs: done });
       return { ...d, data: items };
     });
-  }, [days, expanded, foldVersion]);
+  }, [days, heroId, foldVersion]);
+
+  // ---- only the hero animates, and only while it's on screen
+  const [heroVisible, setHeroVisible] = useState(true);
+  // Stable identity: the list doesn't allow onViewableItemsChanged to change after mount.
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: { item?: ListItem | null }[] }) => {
+    setHeroVisible(viewableItems.some((v) => v.item?.kind === 'hero'));
+  }, []);
 
   // Cards rise in on the FIRST load only; refreshes and polling never re-animate them.
   const [entrance, setEntrance] = useState(true);
@@ -123,6 +100,8 @@ export default function AssignmentsScreen() {
     return m;
   }, [sections]);
 
+  const open = (id: string) => router.push(`/assignment/${id}`);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
       <ScreenHeader
@@ -137,6 +116,8 @@ export default function AssignmentsScreen() {
           stickySectionHeadersEnabled={false}
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}
           refreshControl={<RefreshControl refreshing={loading && hydrated} onRefresh={refresh} tintColor={colors.inkMuted} />}
+          viewabilityConfig={VIEWABILITY}
+          onViewableItemsChanged={onViewable}
           renderSectionHeader={({ section }) => (
             <View style={styles.dayHeader}>
               <Txt variant="title" accessibilityRole="header">
@@ -151,25 +132,24 @@ export default function AssignmentsScreen() {
           )}
           renderItem={({ item }) => (
             <Entrance index={order.get(itemKey(item)) ?? 0} enabled={entrance}>
-              {item.kind === 'job' ? (
-                <Folding id={item.a.id} folding={!!item.folding}>
-                  <AssignmentCard
-                    assignment={item.a}
-                    isCurrent={item.a.id === current?.id}
-                    now={now}
-                    onPress={() => router.push(`/assignment/${item.a.id}`)}
-                  />
-                </Folding>
-              ) : item.kind === 'done-row' ? (
-                <CompletedRow count={item.count} expanded={expanded} onToggle={toggleCompleted} />
-              ) : item.kind === 'done-job' ? (
-                <CompletedCard assignment={item.a} onPress={() => router.push(`/assignment/${item.a.id}`)} />
+              {item.kind === 'hero' ? (
+                <Handover id={item.a.id} folding={item.folding}>
+                  <HeroCard assignment={item.a} now={now} active={focused && heroVisible} onPress={() => open(item.a.id)} />
+                </Handover>
+              ) : item.kind === 'job' ? (
+                <CompactCard assignment={item.a} now={now} onPress={() => open(item.a.id)} />
+              ) : item.kind === 'fold' ? (
+                <CompletedFold dayKey={item.dayKey} jobs={item.jobs} onOpenJob={open} />
               ) : (
-                <AllDone />
+                <View style={styles.allDone}>
+                  <Txt variant="title" color={colors.success}>
+                    All of today&apos;s jobs are done ✓
+                  </Txt>
+                </View>
               )}
             </Entrance>
           )}
-          ItemSeparatorComponent={() => <View style={{ height: space[3] }} />}
+          ItemSeparatorComponent={() => <View style={{ height: space[3] + 2 }} />}
           ListEmptyComponent={
             !hydrated || (loading && !lastSyncedAt) ? (
               <EmptyState title="Loading your schedule…" />
@@ -199,13 +179,37 @@ export default function AssignmentsScreen() {
   );
 }
 
-type ListItem =
-  | { kind: 'job'; a: Assignment; folding?: boolean }
-  | { kind: 'done-job'; a: Assignment }
-  | { kind: 'done-row'; key: string; count: number }
-  | { kind: 'all-done'; key: string };
-
-const itemKey = (item: ListItem) => ('a' in item ? item.a.id : item.key);
+/**
+ * The hero's exit when its job was completed in this session: it fades, shrinks and closes up
+ * (600 ms), then the job is counted in the Completed fold, which bumps.
+ */
+function Handover({ id, folding, children }: { id: string; folding: boolean; children: ReactNode }) {
+  const reduced = useReducedMotion();
+  const [h, setH] = useState(0);
+  const p = useSharedValue(0);
+  useEffect(() => {
+    if (!folding) return;
+    if (reduced) {
+      completedFold.folded(id);
+      return;
+    }
+    p.set(
+      withTiming(1, { duration: handover.collapse, easing: easing.inOut, ...functional }, (done) => {
+        if (done) scheduleOnRN(completedFold.folded, id);
+      }),
+    );
+  }, [folding, reduced, id, p]);
+  const style = useAnimatedStyle(() =>
+    p.get() === 0
+      ? { opacity: 1 }
+      : { opacity: 1 - p.get(), height: h * (1 - p.get()), overflow: 'hidden', transform: [{ scale: 1 - 0.04 * p.get() }] },
+  );
+  return (
+    <Animated.View style={style}>
+      <View onLayout={(e) => setH(e.nativeEvent.layout.height)}>{children}</View>
+    </Animated.View>
+  );
+}
 
 function SyncLine({
   offline,
@@ -246,149 +250,6 @@ function SyncLine({
 
 // ---------------------------------------------------------------- card
 
-/** Text on the sky accent: white passes by day, the light Night sky needs the dark ink. */
-const onAccent = (c: Colors, scheme: Scheme) => (scheme === 'day' ? c.onBrand : c.onWarn);
-
-function AssignmentCard({
-  assignment: a,
-  isCurrent,
-  now,
-  onPress,
-}: {
-  assignment: Assignment;
-  isCurrent: boolean;
-  now: number;
-  onPress: () => void;
-}) {
-  const { colors, scheme } = useTheme();
-  const scale = useSharedValue(1);
-  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
-
-  const start = parseWallClock(a.start.time).time;
-  const end = parseWallClock(a.end.time).time;
-  const plusDays = endDayOffset(a);
-  const changed = hasUnacknowledgedChange(a);
-  const done = a.status === 'completed';
-  const [startName, ...startRest] = a.start.place.split(', ');
-  const [endName] = a.end.place.split(', ');
-  const meta = [startRest.join(', '), `${a.passengers} passengers`].filter(Boolean).join(' · ');
-  const timeStyle = isCurrent ? styles.timeCurrent : typeScale.time;
-  // The route line uses the in-progress colour: the brand by day, a lighter blue that reads on Night cards.
-  const route = colors.status.in_progress;
-  // The current job's border becomes a road with a bus on it (it replaces the outline).
-  const road = isCurrent && !done;
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const eta = currentEta(a, now, startRest.join(', ') || startName);
-
-  return (
-    <Pressable
-      onPress={onPress}
-      onPressIn={() => scale.set(withTiming(0.98, { duration: motion.tap, easing: easing.out }))}
-      onPressOut={() => scale.set(withTiming(1, { duration: motion.tap, easing: easing.out }))}
-      accessibilityRole="button"
-      accessibilityLabel={`${changed ? 'Changed by dispatch. ' : ''}${start} to ${end}, ${a.client}, from ${a.start.place}`}
-    >
-      <Animated.View style={pressStyle}>
-        <View
-          onLayout={road ? (e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }) : undefined}
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface },
-            cardChrome(colors, scheme),
-            isCurrent && !road && { borderWidth: 2.5, borderColor: colors.brand },
-          ]}
-        >
-          <View style={styles.tabs}>
-            <CardTab
-              label={changed ? 'CHANGED' : a.bus.plate}
-              bg={changed ? colors.warn : colors.brand}
-              fg={changed ? colors.onWarn : colors.onBrand}
-              first
-            />
-            {a.type === 'transfer' ? <CardTab label="TRANSFER" bg={colors.accentSky} fg={onAccent(colors, scheme)} /> : null}
-          </View>
-
-          <View style={styles.ends}>
-            <Txt color={colors.inkMuted} style={styles.endText} numberOfLines={1}>
-              {startName}
-            </Txt>
-            <Txt color={colors.inkMuted} style={[styles.endText, { textAlign: 'right' }]} numberOfLines={1}>
-              {endName}
-            </Txt>
-          </View>
-
-          <View style={styles.route}>
-            <Text style={[timeStyle, { color: colors.ink }]}>{start}</Text>
-            <View style={styles.track}>
-              <View style={[styles.trackLine, { backgroundColor: route }]} />
-              <View style={[styles.nodeA, { borderColor: route, backgroundColor: colors.surface }]} />
-              <Text style={[styles.duration, { color: route }]} numberOfLines={1}>
-                {formatDuration(durationMinutes(a))}
-              </Text>
-              <View style={[styles.nodeB, { backgroundColor: route }]} />
-            </View>
-            <Text style={[timeStyle, { color: colors.ink }]}>
-              {end}
-              {plusDays > 0 ? <Text style={[styles.plus, { color: colors.accentSky }]}> +{plusDays}</Text> : null}
-            </Text>
-          </View>
-
-          <Txt color={colors.inkMuted} style={styles.meta} numberOfLines={1}>
-            {meta}
-          </Txt>
-
-          <View style={styles.bottom}>
-            <StatusPill status={a.status} />
-            {isCurrent && eta ? (
-              <Txt variant="bodyLg" color={eta.late ? colors.danger : colors.ink} style={styles.eta} numberOfLines={1}>
-                {eta.text}
-              </Txt>
-            ) : null}
-          </View>
-        </View>
-        {road && size ? <BusRoad status={a.status} width={size.w} height={size.h} /> : null}
-      </Animated.View>
-    </Pressable>
-  );
-}
-
-/** What the current card says next to its status, step by step. */
-function currentEta(a: Assignment, now: number, pickupSpot: string): { text: string; late: boolean } | null {
-  const rel = (iso: string) => formatRelativeStart(iso, now);
-  const startLate = Date.parse(a.start.time) < now;
-  switch (a.status) {
-    case 'not_started':
-      return { text: startLate ? `due ${rel(a.start.time)}` : rel(a.start.time), late: startLate };
-    case 'on_the_way':
-      return { text: startLate ? `Pickup due ${rel(a.start.time)}` : `Pickup ${rel(a.start.time)}`, late: startLate };
-    case 'arrived_at_pickup':
-      return { text: `At ${pickupSpot}`, late: false };
-    case 'in_progress': {
-      const endLate = Date.parse(a.end.time) < now;
-      return { text: endLate ? `Drop-off due ${rel(a.end.time)}` : `Drop-off ${rel(a.end.time)}`, late: endLate };
-    }
-    default:
-      return null;
-  }
-}
-
-const TAB_H = 30;
-const CUT = 12;
-
-/** Angled tab at the card's top-left: square left, the right edge cut on a 12 px diagonal. */
-function CardTab({ label, bg, fg, first }: { label: string; bg: string; fg: string; first?: boolean }) {
-  return (
-    <View style={[styles.tab, !first && { marginLeft: -CUT + 4 }]}>
-      {!first ? <View style={[styles.cutLeft, { borderBottomColor: bg }]} /> : null}
-      <View style={[styles.tabBody, { backgroundColor: bg }, first && { borderTopLeftRadius: radius.lg, paddingLeft: space[5] }]}>
-        <Text style={[styles.tabText, { color: fg }]}>{label}</Text>
-      </View>
-      <View style={[styles.cutRight, { borderTopColor: bg }]} />
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------- footer
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: 'auto', label: 'Auto' },
@@ -490,6 +351,7 @@ function Footer({
   );
 }
 
+
 const styles = StyleSheet.create({
   content: { padding: space[4], paddingTop: space[5], maxWidth: 640, width: '100%', alignSelf: 'center' },
   sync: { flexDirection: 'row', alignItems: 'center', gap: space[2] - 2, paddingHorizontal: space[5], paddingTop: space[2] + 2 },
@@ -502,48 +364,7 @@ const styles = StyleSheet.create({
     marginTop: space[5],
     marginBottom: space[3],
   },
-  card: { borderRadius: radius.lg, paddingHorizontal: space[5], paddingBottom: space[5], paddingTop: TAB_H + space[3] + 2, overflow: 'hidden' },
-  tabs: { position: 'absolute', top: 0, left: 0, flexDirection: 'row' },
-  tab: { flexDirection: 'row', height: TAB_H },
-  tabBody: { height: TAB_H, justifyContent: 'center', paddingLeft: space[2] },
-  tabText: { fontFamily: fonts[800], fontSize: 14, letterSpacing: 0.3, fontVariant: ['tabular-nums'] },
-  cutRight: {
-    width: 0,
-    height: 0,
-    borderTopWidth: TAB_H,
-    borderRightWidth: CUT,
-    borderRightColor: 'transparent',
-  },
-  cutLeft: {
-    width: 0,
-    height: 0,
-    borderBottomWidth: TAB_H,
-    borderLeftWidth: CUT,
-    borderLeftColor: 'transparent',
-  },
-  ends: { flexDirection: 'row', justifyContent: 'space-between', gap: space[3] },
-  endText: { flex: 1, fontFamily: fonts[500] },
-  route: { flexDirection: 'row', alignItems: 'center', gap: space[3], marginTop: 2 },
-  timeCurrent: { ...typeScale.timeXl, fontSize: 34, lineHeight: 40 },
-  track: { flex: 1, minWidth: 60, height: 40, flexDirection: 'row', alignItems: 'flex-end', paddingBottom: 4 },
-  trackLine: { position: 'absolute', left: 6, right: 6, bottom: 10, height: 2 },
-  nodeA: { width: 14, height: 14, borderRadius: 7, borderWidth: 2.5 },
-  nodeB: { width: 14, height: 14, borderRadius: 7, marginLeft: 'auto' },
-  duration: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 2,
-    textAlign: 'center',
-    fontFamily: fonts[700],
-    fontSize: 13,
-    lineHeight: 16,
-    fontVariant: ['tabular-nums'],
-  },
-  plus: { fontFamily: fonts[800], fontSize: 13 },
-  meta: { marginTop: space[1] + 2, fontFamily: fonts[500] },
-  eta: { fontFamily: fonts[700], flexShrink: 1, textAlign: 'right' },
-  bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3], marginTop: space[3] + 2 },
+  allDone: { paddingVertical: space[2], paddingHorizontal: space[1] },
   footer: { marginTop: 40, gap: space[3] },
   themeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] },
   segment: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },

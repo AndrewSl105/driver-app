@@ -34,7 +34,7 @@ phone with Expo Go → the Metro host's LAN IP). Override with `EXPO_PUBLIC_API_
 
 - **Login** with phone or email + password (client-side format check, server-side mock check). The session persists.
 - **My assignments**: grouped by day (Today / Tomorrow / weekday), ordered by start time. The current job is highlighted, with "starts in 35 min" or "due 10 min ago". Pull to refresh, empty state, sync status line.
-- **Completed jobs fold away**: a day's completed jobs collapse into one row, "✓ Completed · 2". Tap it to expand; the choice is remembered until the end of the day, so tomorrow the list starts folded again. Expanded cards show what happened, not the plan ("40 of 42 on board · 3 min late"), because that's what dispatch calls to ask. A job just completed with the hold stays on the list as a card with a green status for 2.6 s after the driver returns to it, then folds into the row and the count ticks up, so the driver sees where it went. When everything today is done, the day says "All trips for today done ✓". Yesterday's completed jobs stay hidden (`groupByDay`, unchanged): folding is purely UI.
+- **Assignment list**: per day, the current job as a filled **hero card**, then the other open jobs as compact cards (each place shown once, under its own time), then a collapsed **✓ Completed (n)** fold. The fold opens in place; its cards show facts, not plan ("50 of 50 on board · on time"). It starts collapsed every day (state kept in memory per day). A job completed in this session stays the hero for 2.6 s with a green lap and "Done · on time", then folds away and the count bumps. When everything today is done, the day says "All of today's jobs are done ✓". Yesterday's completed jobs stay hidden (`groupByDay`, unchanged).
 - **Assignment details**: pickup and drop-off time and place, duration, bus plate and seats, passengers, client, job type, dispatch notes, itinerary, call-dispatch button.
 - **Live status**: one control that always shows the *next* step ("Slide · I'm on the way", …). Reversible steps are a slide; completing the trip is a hold. No single accidental tap changes a status.
 - **Dispatcher changes**: the debug button changes the next open job on the server (scenario 1: pickup moved and delayed 15 min; scenario 2: more passengers and a bigger bus). A blocking bottom sheet covers whatever the driver is looking at, buzzes twice, and shows each change as ~~05:20~~ → **05:35**. It stays until the driver taps **Got it**, and status updates on that job are blocked until then. The acknowledgement goes through the offline queue, so it survives a restart even without signal.
@@ -127,8 +127,10 @@ token pair would fail 4.5:1 (white on the bright Night danger/success/sky), the 
 `onWarn` ink instead.
 
 **Layout.** A coloured header holds the status bar, a one-line sub and the title; the content panel
-overlaps it by 30 px. Cards carry an angled plate tab (yellow *CHANGED* while a dispatcher change is
-unconfirmed, sky *TRANSFER* for transfers) and a route line `05:20 o— 50 min —● 06:10`.
+overlaps it by 30 px. The current job is a filled navy hero card with the trip on its border
+(see *Hero card & route border*); other open jobs are compact white cards with the start and end
+times as the big figures, each place once under its time, and small *TRANSFER* / yellow *CHANGED*
+badges next to the plate.
 
 **Slide or hold, never a tap.** Reversible status steps use `SlideToConfirm`: released before 85 %
 it springs back and nothing happens. Irreversible or alarming actions (complete trip, breakdown
@@ -168,10 +170,31 @@ what this task is graded on, and these are the Expo-recommended way to do them (
 | `expo-haptics` | Haptic feedback; replaces `Vibration`. |
 | `expo-font` + `@expo-google-fonts/onest` | Onest 400–800 with full Cyrillic. |
 | `expo-splash-screen` | Keeps the splash up until fonts and theme are loaded (no fallback-font or wrong-theme flash). |
+| `react-native-svg` | Draws the hero's route border, checkpoints and bus (SVG is the only way to stroke a partial rounded-rect path). |
 | `expo-system-ui` | Needed on Android for `userInterfaceStyle: automatic` (Auto theme follows the system) and sets the root background per theme. |
 
 No UI kit, bottom-sheet or animation library beyond these: the sheet host, toast, slide and hold are
 built here on Reanimated and Gesture Handler.
+
+## Hero card & route border
+
+The hero card shows the **next point**, not the whole job: its time in the largest type on screen,
+its place once, then "Then {following point} · time" and one chip ("in 13 min", "10 min late",
+"leaves 15:30", "Done · on time").
+
+Its border is the trip as **one lap** (`src/domain/routeProgress.ts`, pure and unit-tested). The
+departure leg takes the first 22 %, the pickup sits there, the stops are spaced by their planned
+times, and the drop-off flag finishes near the top-left corner (a 6 % gap keeps it apart from the
+start). The driven part is sky when on time, red when more than 2 min late and green when done; the
+dashed part is still ahead; the next point pulses, and a point bursts green when checked in.
+
+The bus follows the **clock** from the last point reached toward the next, but it **waits just before
+any point the driver hasn't checked in at** (at most 93 % of the leg). The border therefore never
+claims progress the driver hasn't confirmed: a bus parked before a stop is the cue to check in, and
+the lap turning red says the plan has slipped. Positions are analytic (straights and quarter arcs),
+so nothing is measured at runtime; the bus eases toward its target on the UI thread, and only while
+the list is focused and the hero is on screen. With Reduce Motion it jumps to its target, and the
+pulse and burst are off.
 
 ## Project structure
 

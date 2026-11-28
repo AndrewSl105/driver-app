@@ -11,6 +11,8 @@ import { useSyncExternalStore } from 'react';
 type Phase = 'linger' | 'folding';
 
 const phases = new Map<string, Phase>();
+/** Folded in this session and not yet greeted by the Completed fold's bump. */
+const justFolded = new Set<string>();
 const listeners = new Set<() => void>();
 let version = 0;
 const emit = () => {
@@ -34,7 +36,16 @@ export const completedFold = {
     if (changed) emit();
   },
   folded(id: string) {
-    if (phases.delete(id)) emit();
+    if (phases.delete(id)) {
+      justFolded.add(id);
+      emit();
+    }
+  },
+  /** True (once) if any of these jobs has just been folded: the fold should bump its count. */
+  takeJustFolded(ids: readonly string[]): boolean {
+    let hit = false;
+    for (const id of ids) if (justFolded.delete(id)) hit = true;
+    return hit;
   },
   phase(id: string): Phase | undefined {
     return phases.get(id);

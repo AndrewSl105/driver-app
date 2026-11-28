@@ -21,7 +21,7 @@ import {
   Txt,
   useNow,
 } from '../../ui/components';
-import { completedFold } from '../../ui/completedFold';
+import { completedFold } from '../../ui/handoverStore';
 import { DiffHighlight } from '../../ui/DiffHighlight';
 import { DispatchPanel } from '../../ui/DispatchPanel';
 import { HoldToConfirm } from '../../ui/HoldToConfirm';

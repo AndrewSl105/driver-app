@@ -41,7 +41,7 @@
     "server:reset": "node server/index.mjs --reset",
     "server:flaky": "MOCK_DELAY_MS=800 MOCK_FAIL_RATE=0.4 node server/index.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "test": "rm -rf .test-build && tsc -p tsconfig.test.json && node --test '.test-build/tests/*.test.js'",
+    "test": "rm -rf .test-build && tsc -p tsconfig.test.json && node --test '.test-build/tests/*.test.js' 'server/*.test.mjs'",
     "check": "npm run typecheck && npm test",
     "lint": "expo lint"
   },

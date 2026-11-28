@@ -35,9 +35,35 @@ export interface Colors {
   success: string;
   scrim: string;
   status: Record<AssignmentStatus, string>;
-  /** The little top-down bus on the current card's road (an illustration, not UI chrome). */
+  /** The current job's filled card. */
+  heroBg: string;
+  heroInk: string;
+  heroMuted: string;
+  /** Route border around the hero card. */
+  routeBase: string;
+  routeAhead: string;
+  routeOnTime: string;
+  routeLate: string;
+  routeDone: string;
+  routePickup: string;
+  hazard: string;
+  /** The little top-down bus on the route border (drawn on the navy hero in both themes). */
   bus: { body: string; roof: string; glass: string };
 }
+
+/** Same in both themes: these all sit on the navy hero card. */
+const heroShared = {
+  heroInk: '#ffffff',
+  heroMuted: 'rgba(255,255,255,0.72)',
+  routeBase: 'rgba(255,255,255,0.16)',
+  routeAhead: 'rgba(255,255,255,0.38)',
+  routeOnTime: '#5ab8ff',
+  routeLate: '#ff6b6b',
+  routeDone: '#3dd68c',
+  routePickup: '#b4a8ff',
+  hazard: '#ffc83d',
+  bus: { body: '#ffffff', roof: '#cfd6ea', glass: '#5ab8ff' },
+};
 
 const day: Colors = {
   brand: '#001c4f',
@@ -57,7 +83,8 @@ const day: Colors = {
   danger: '#c93434',
   success: '#1a8f50',
   scrim: 'rgba(14,22,56,0.45)',
-  bus: { body: '#001c4f', roof: '#2a3d80', glass: '#bcd3ff' },
+  heroBg: '#0f1f5c',
+  ...heroShared,
   status: {
     not_started: '#8a8fa0',
     on_the_way: '#1677c9',
@@ -85,7 +112,8 @@ const night: Colors = {
   danger: '#ff6b6b',
   success: '#3dd68c',
   scrim: 'rgba(0,0,0,0.65)',
-  bus: { body: '#e9ecf5', roof: '#b9c0d4', glass: '#5ab8ff' },
+  heroBg: '#14204f',
+  ...heroShared,
   status: {
     not_started: '#6e7383',
     on_the_way: '#5ab8ff',
@@ -157,22 +185,15 @@ export const motion = {
   buzzGap: 400,
   /** Hazard lights: on for half of this, off for the other half. */
   hazardBlink: 800,
-  roadFade: 300,
   /** A just-completed card stays this long on the list before folding into the "Completed" row. */
   completedLinger: 2600,
 } as const;
 
-/** "Bus on the border": speeds in px/s and px/s². */
-export const busMotion = {
-  cruise: 55,
-  /** Share of cruise speed through a corner. */
-  corner: 0.55,
-  accel: 70,
-  decel: 85,
-  /** Look this far ahead (px) so braking starts before the bend. */
-  lookAhead: 10,
-  trail: 90,
-} as const;
+/** Route border: the bus's displayed position eases toward its target at this rate (per second). */
+export const routeMotion = { ease: 3, colorChange: 240, burst: 600, pulseScale: 2.8, burstScale: 3 } as const;
+
+/** Hero card handover: how long a just-completed hero stays, then how long it takes to fold away. */
+export const handover = { collapse: 600, foldOpen: 450 } as const;
 
 export const easing = {
   out: Easing.bezier(0.22, 1, 0.36, 1),

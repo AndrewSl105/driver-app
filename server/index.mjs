@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cleanPlace, movePickup } from './places.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SEED_PATH = join(here, 'seed.json');
@@ -52,7 +53,7 @@ function resetDb() {
     drivers: seed.drivers,
     dispatch: seed.dispatch,
     sessions: {},
-    assignments: REBASE ? rebase(seed) : seed.assignments,
+    assignments: REBASE ? rebase(seed) : seed.assignments.map((a) => ({ ...a, start: { ...a.start, place: cleanPlace(a.start.place) } })),
   };
   saveDb(db);
   return db;
@@ -87,7 +88,7 @@ function rebase(seed) {
   const ms = days * 86_400_000;
   return seed.assignments.map((a) => ({
     ...a,
-    start: { ...a.start, time: shiftIso(a.start.time, ms) },
+    start: { ...a.start, place: cleanPlace(a.start.place), time: shiftIso(a.start.time, ms) },
     end: { ...a.end, time: shiftIso(a.end.time, ms) },
     updatedAt: shiftIso(a.updatedAt, ms),
   }));
@@ -117,15 +118,8 @@ function simulateDispatcherChange(db, driverId) {
 
   if (scenario === 0) {
     // Pickup moved and delayed by 15 minutes.
-    // Bay N -> Bay 7; otherwise flip between the north and south side (never stack suffixes).
-    const place = target.start.place;
-    const side = / \((north|south) side\)$/;
-    const base = place.replace(side, '');
-    const finalPlace = /Bay \d+/.test(place) && !/Bay 7/.test(place)
-      ? place.replace(/Bay \d+/, 'Bay 7')
-      : place.endsWith('(north side)')
-        ? `${base} (south side)`
-        : `${base} (north side)`;
+    // A deterministic rotation (Bay 4 → 7 → 2, Gate 1 → 2 → 3) that never grows the string.
+    const finalPlace = movePickup(target.start.place);
     record('start.place', target.start.place, finalPlace);
     target.start.place = finalPlace;
 
