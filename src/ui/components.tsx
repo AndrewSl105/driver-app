@@ -1,10 +1,44 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { directionsUrl, MAPS_APP_LABEL, type MapsApp } from '../domain/navigation';
-import { STATUS_LABEL } from '../domain/status';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type TextProps,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
+import Animated, {
+  cancelAnimation,
+  interpolateColor,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { parseWallClock } from '../domain/schedule';
-import type { AssignmentChange, AssignmentStatus, GeoPoint } from '../domain/types';
-import { colors, font, radius, space, statusColor, tapTarget } from './theme';
+import { STATUS_FLOW, STATUS_LABEL, statusIndex } from '../domain/status';
+import type { AssignmentStatus } from '../domain/types';
+import { OfflineShade } from './OfflineShade';
+import {
+  cardChrome,
+  easing,
+  fonts,
+  motion,
+  PANEL_OVERLAP,
+  radius,
+  size,
+  space,
+  type as typeScale,
+  useTheme,
+  type TypeVariant,
+} from './theme';
 
 /** Re-renders every `intervalMs` so relative times ("in 12 min") stay current. */
 export function useNow(intervalMs = 30_000): number {
@@ -16,13 +50,27 @@ export function useNow(intervalMs = 30_000): number {
   return now;
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'warning';
+// ---------------------------------------------------------------- text
+
+export function Txt({
+  variant = 'body',
+  color,
+  style,
+  ...rest
+}: TextProps & { variant?: TypeVariant; color?: string; style?: StyleProp<TextStyle> }) {
+  const { colors } = useTheme();
+  return <Text {...rest} style={[typeScale[variant], { color: color ?? colors.ink }, style]} />;
+}
+
+// ---------------------------------------------------------------- button
+
+export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'warn' | 'danger';
 
 export function Button({
   label,
   onPress,
   variant = 'primary',
-  size = 'normal',
+  size: sz = 'normal',
   disabled,
   loading,
   accessibilityHint,
@@ -35,76 +83,275 @@ export function Button({
   disabled?: boolean;
   loading?: boolean;
   accessibilityHint?: string;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }) {
-  const v = buttonVariants[variant];
+  const { colors } = useTheme();
+  const scale = useSharedValue(1);
+  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+
+  const v = {
+    primary: { bg: colors.brand, fg: colors.onBrand, border: colors.brand },
+    secondary: { bg: colors.surface2, fg: colors.ink, border: colors.surface2 },
+    outline: { bg: colors.surface, fg: colors.ink, border: colors.line },
+    warn: { bg: colors.warn, fg: colors.onWarn, border: colors.warn },
+    danger: { bg: 'transparent', fg: colors.danger, border: colors.danger },
+  }[variant];
+  const off = disabled || loading;
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
-      disabled={disabled || loading}
+      disabled={off}
       onPress={onPress}
-      hitSlop={8}
-      style={({ pressed }) => [
-        styles.button,
-        { minHeight: size === 'large' ? tapTarget.primary : tapTarget.min, backgroundColor: v.bg, borderColor: v.border },
-        (disabled || loading) && styles.disabled,
-        pressed && styles.pressed,
-        style,
-      ]}
+      onPressIn={() => scale.set(withTiming(0.97, { duration: motion.tap, easing: easing.out }))}
+      onPressOut={() => scale.set(withTiming(1, { duration: motion.tap, easing: easing.out }))}
+      hitSlop={6}
+      style={style}
     >
-      {loading ? (
-        <ActivityIndicator color={v.fg} />
-      ) : (
-        <Text style={[styles.buttonText, { color: v.fg, fontSize: size === 'large' ? font.title : font.body }]}>
-          {label}
-        </Text>
-      )}
+      <Animated.View
+        style={[
+          styles.button,
+          {
+            minHeight: sz === 'large' ? size.tapPrimary : size.tapMin,
+            backgroundColor: v.bg,
+            borderColor: v.border,
+            borderWidth: variant === 'secondary' || variant === 'primary' || variant === 'warn' ? 0 : 1.5,
+          },
+          disabled && { opacity: 0.4 },
+          pressStyle,
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator color={v.fg} />
+        ) : (
+          <Text style={[styles.buttonText, { color: v.fg, fontSize: sz === 'large' ? 19 : 17 }]} numberOfLines={2}>
+            {label}
+          </Text>
+        )}
+      </Animated.View>
     </Pressable>
   );
 }
 
-const buttonVariants: Record<ButtonVariant, { bg: string; fg: string; border: string }> = {
-  primary: { bg: colors.primary, fg: colors.onPrimary, border: colors.primary },
-  secondary: { bg: colors.surface, fg: colors.text, border: colors.border },
-  warning: { bg: colors.warning, fg: colors.onWarning, border: colors.warning },
-};
+// ---------------------------------------------------------------- surfaces
 
+export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { colors, scheme } = useTheme();
+  return <View style={[styles.card, { backgroundColor: colors.surface }, cardChrome(colors, scheme), style]}>{children}</View>;
+}
+
+/** Inner fact, two per row: "Passengers 42". */
+export function Tile({ label, value, detail, tone }: { label: string; value: string; detail?: string; tone?: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.tile, { backgroundColor: colors.surface2 }]} accessible accessibilityLabel={`${label}: ${value}${detail ? `, ${detail}` : ''}`}>
+      <Txt variant="caption" color={colors.inkMuted}>
+        {label}
+      </Txt>
+      <Txt style={styles.tileValue}>{value}</Txt>
+      {detail ? (
+        <Txt variant="caption" color={tone ?? colors.inkMuted}>
+          {detail}
+        </Txt>
+      ) : null}
+    </View>
+  );
+}
+
+export function Tiles({ children }: { children: ReactNode }) {
+  return <View style={styles.tiles}>{children}</View>;
+}
+
+export function SectionLabel({ children }: { children: ReactNode }) {
+  const { colors } = useTheme();
+  return (
+    <Txt variant="label" color={colors.inkMuted} style={styles.sectionLabel} accessibilityRole="header">
+      {children}
+    </Txt>
+  );
+}
+
+export function EmptyState({ title, body }: { title: string; body?: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.empty}>
+      <Txt variant="title" style={{ textAlign: 'center' }}>
+        {title}
+      </Txt>
+      {body ? (
+        <Txt color={colors.inkMuted} style={{ textAlign: 'center', marginTop: space[2] }}>
+          {body}
+        </Txt>
+      ) : null}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------- live pulse
+
+/** A ring that grows and fades on a loop. Not rendered at all under reduced motion. */
+export function PulseRing({
+  color,
+  diameter,
+  delay = 0,
+  maxScale = 2.4,
+}: {
+  color: string;
+  diameter: number;
+  delay?: number;
+  maxScale?: number;
+}) {
+  const reduced = useReducedMotion();
+  const p = useSharedValue(0);
+  useEffect(() => {
+    if (reduced) return;
+    p.set(withDelay(delay, withRepeat(withTiming(1, { duration: motion.pulse, easing: easing.out }), -1, false)));
+    return () => cancelAnimation(p);
+  }, [reduced, delay, p]);
+  const style = useAnimatedStyle(() => ({
+    opacity: 0.7 * (1 - p.get()),
+    transform: [{ scale: 1 + (maxScale - 1) * p.get() }],
+  }));
+  if (reduced) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[{ position: 'absolute', width: diameter, height: diameter, borderRadius: diameter / 2, borderWidth: 3, borderColor: color }, style]}
+    />
+  );
+}
+
+// ---------------------------------------------------------------- status
+
+const LIVE: readonly AssignmentStatus[] = ['on_the_way', 'arrived_at_pickup', 'in_progress'];
+
+/** Surface-2 pill with a status-coloured dot; the dot pulses while the job is underway. */
 export function StatusPill({ status }: { status: AssignmentStatus }) {
+  const { colors } = useTheme();
+  const c = colors.status[status];
   return (
-    <View style={[styles.pill, { backgroundColor: statusColor[status] }]}>
-      <Text style={styles.pillText}>{STATUS_LABEL[status]}</Text>
+    <View style={[styles.pill, { backgroundColor: colors.surface2 }]} accessible accessibilityLabel={`Status: ${STATUS_LABEL[status]}`}>
+      <View style={styles.dotWrap}>
+        {LIVE.includes(status) ? <PulseRing color={c} diameter={10} maxScale={2.6} /> : null}
+        <View style={[styles.dot, { backgroundColor: c }]} />
+      </View>
+      <Txt style={styles.pillText}>{STATUS_LABEL[status]}</Txt>
     </View>
   );
 }
 
-export function Tag({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'warning' }) {
+/** Pill plus a five-segment bar. Segments fill to the current step; changes ease over 240 ms. */
+export function StatusProgress({ status }: { status: AssignmentStatus }) {
+  const { colors } = useTheme();
+  const current = statusIndex(status);
   return (
-    <View style={[styles.tag, tone === 'warning' && { backgroundColor: colors.warning, borderColor: colors.warning }]}>
-      <Text style={styles.tagText}>{label}</Text>
+    <View accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: STATUS_FLOW.length, now: current + 1, text: STATUS_LABEL[status] }}>
+      <StatusPill status={status} />
+      <View style={styles.segments}>
+        {STATUS_FLOW.map((s, i) => (
+          <Segment key={s} on={i <= current} color={colors.status[status]} />
+        ))}
+      </View>
     </View>
   );
 }
 
-export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
-  return <View style={[styles.card, style]}>{children}</View>;
+function Segment({ on, color }: { on: boolean; color: string }) {
+  const { colors } = useTheme();
+  // Animate a number, not a colour string, so a theme switch repaints instantly.
+  const p = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    p.set(withTiming(on ? 1 : 0, { duration: motion.base, easing: easing.inOut }));
+  }, [on, p]);
+  const line = colors.line;
+  const style = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.get(), [0, 1], [line, color]) }));
+  return <Animated.View style={[styles.segment, style]} />;
 }
 
-export function SectionTitle({ children }: { children: ReactNode }) {
-  return <Text style={styles.sectionTitle}>{children}</Text>;
-}
+// ---------------------------------------------------------------- header + panel
 
-export function InfoRow({ label, value, detail }: { label: string; value: string; detail?: string }) {
+/**
+ * The coloured header that holds the status bar, a one-line sub and the title.
+ * The content panel below overlaps it by 30 px with rounded top corners.
+ */
+export function ScreenHeader({
+  title,
+  sub,
+  back,
+  right,
+  footer,
+  titleVariant = 'display',
+}: {
+  title: string;
+  sub?: ReactNode;
+  back?: boolean;
+  right?: ReactNode;
+  footer?: ReactNode;
+  titleVariant?: 'display' | 'title' | 'time';
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
   return (
-    <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value}</Text>
-      {detail ? <Text style={styles.infoDetail}>{detail}</Text> : null}
+    <View style={{ backgroundColor: colors.headerBg, paddingTop: insets.top, paddingBottom: PANEL_OVERLAP + space[4] }}>
+      <OfflineShade />
+      <View style={styles.headerRow}>
+        {back ? (
+          <Pressable
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={8}
+            style={styles.back}
+          >
+            <Txt variant="title" color={colors.onHeader}>
+              ←
+            </Txt>
+          </Pressable>
+        ) : null}
+        <View style={{ flex: 1 }}>
+          {sub ? (
+            typeof sub === 'string' ? (
+              <Txt variant="caption" color={colors.onHeader} style={styles.sub} numberOfLines={1}>
+                {sub}
+              </Txt>
+            ) : (
+              sub
+            )
+          ) : null}
+          <Txt
+            variant={titleVariant === 'display' ? 'display' : 'title'}
+            color={colors.onHeader}
+            accessibilityRole="header"
+            numberOfLines={2}
+            style={titleVariant === 'title' ? styles.titleSm : undefined}
+          >
+            {title}
+          </Txt>
+        </View>
+        {right}
+      </View>
+      {footer}
     </View>
   );
 }
+
+/** Rounded content panel that sits over the header's lower edge. */
+export function panelStyle(bg: string): ViewStyle {
+  return {
+    flex: 1,
+    backgroundColor: bg,
+    marginTop: -PANEL_OVERLAP,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    overflow: 'hidden',
+  };
+}
+
+// ---------------------------------------------------------------- dispatcher change copy
 
 export const CHANGE_LABEL: Record<string, string> = {
   'start.time': 'Pickup time',
@@ -123,143 +370,37 @@ export function formatChangeValue(v: string): string {
   }
 }
 
-export function ChangeBanner({ changes, onAcknowledge }: { changes: AssignmentChange[]; onAcknowledge?: () => void }) {
-  return (
-    <View style={styles.banner} accessibilityRole="alert">
-      <Text style={styles.bannerTitle}>Dispatch changed this job</Text>
-      {changes.map((c) => (
-        <Text key={c.field} style={styles.bannerLine}>
-          {CHANGE_LABEL[c.field] ?? c.field}: <Text style={styles.strike}>{formatChangeValue(c.from)}</Text>
-          {'  →  '}
-          <Text style={styles.bold}>{formatChangeValue(c.to)}</Text>
-        </Text>
-      ))}
-      {onAcknowledge ? (
-        <Button label="Got it" onPress={onAcknowledge} variant="primary" style={{ marginTop: space.md }} />
-      ) : null}
-    </View>
-  );
-}
-
-/**
- * Loud, full-width "no signal" strip. A muted status line is easy to miss; this one tells the driver
- * the thing they actually worry about: that their taps are not lost.
- */
-export function OfflineBanner({ pending }: { pending: number }) {
-  return (
-    <View style={styles.offline} accessibilityRole="alert" accessibilityLiveRegion="polite">
-      <Text style={styles.offlineTitle}>No connection</Text>
-      <Text style={styles.offlineBody}>
-        {pending > 0
-          ? `${pending} update${pending > 1 ? 's are' : ' is'} saved on this phone and will be sent when the network is back.`
-          : 'Your updates are saved on this phone and will be sent when the network is back.'}
-      </Text>
-    </View>
-  );
-}
-
-const MAPS_APPS: MapsApp[] = Platform.OS === 'ios' ? ['apple', 'google', 'waze'] : ['google', 'waze'];
-
-/** "Directions" opens a row of map apps inline (no sheet or modal, so it never stacks with one). */
-export function DirectionsButton({ place, location }: { place: string; location?: GeoPoint }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={styles.directions}>
-      {open ? (
-        <View style={styles.directionsRow}>
-          {MAPS_APPS.map((app) => (
-            <Button
-              key={app}
-              label={MAPS_APP_LABEL[app]}
-              variant="secondary"
-              accessibilityHint={`Opens directions to ${place}`}
-              onPress={() => {
-                setOpen(false);
-                Linking.openURL(directionsUrl(app, place, location)).catch(() => {});
-              }}
-              style={styles.directionsApp}
-            />
-          ))}
-        </View>
-      ) : (
-        <Button
-          label="➤  Directions"
-          variant="secondary"
-          accessibilityHint={`Choose a maps app for directions to ${place}`}
-          onPress={() => setOpen(true)}
-        />
-      )}
-    </View>
-  );
-}
-
-export function EmptyState({ title, body }: { title: string; body?: string }) {
-  return (
-    <View style={styles.empty}>
-      <Text style={styles.emptyTitle}>{title}</Text>
-      {body ? <Text style={styles.emptyBody}>{body}</Text> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   button: {
     borderRadius: radius.md,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: space.lg,
+    paddingHorizontal: space[4],
   },
-  buttonText: { fontWeight: '700' },
-  disabled: { opacity: 0.45 },
-  pressed: { opacity: 0.8 },
-  pill: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: space.md, paddingVertical: space.xs },
-  pillText: { color: '#FFF', fontWeight: '700', fontSize: font.caption },
-  tag: {
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: space.sm,
-    paddingVertical: 2,
+  buttonText: { fontFamily: fonts[700], textAlign: 'center' },
+  card: { borderRadius: radius.lg, padding: space[5] },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] + 2 },
+  tile: { flexGrow: 1, flexBasis: '45%', borderRadius: radius.md, paddingVertical: space[2] + 2, paddingHorizontal: space[3] + 2, alignItems: 'center' },
+  tileValue: { fontFamily: fonts[800], fontSize: 22, lineHeight: 28, marginTop: 2 },
+  sectionLabel: { marginTop: space[5], marginBottom: space[2], marginHorizontal: space[1] },
+  empty: { alignItems: 'center', paddingVertical: 64, paddingHorizontal: space[6] },
+  pill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[2],
+    height: 32,
+    paddingLeft: space[2] + 2,
+    paddingRight: space[3],
+    borderRadius: radius.pill,
   },
-  tagText: { fontSize: font.caption, fontWeight: '700', color: colors.text },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: space.lg,
-  },
-  sectionTitle: {
-    fontSize: font.caption,
-    fontWeight: '700',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: colors.textMuted,
-    marginTop: space.xl,
-    marginBottom: space.sm,
-  },
-  infoRow: { paddingVertical: space.sm },
-  infoLabel: { fontSize: font.caption, color: colors.textMuted },
-  infoValue: { fontSize: font.body + 2, fontWeight: '600', color: colors.text, marginTop: 2 },
-  infoDetail: { fontSize: font.body, color: colors.text, marginTop: 2 },
-  banner: { backgroundColor: '#FFF4C2', borderColor: colors.warning, borderWidth: 2, borderRadius: radius.md, padding: space.lg },
-  bannerTitle: { fontSize: font.body + 2, fontWeight: '800', marginBottom: space.sm, color: colors.text },
-  bannerLine: { fontSize: font.body, color: colors.text, marginTop: 2 },
-  strike: { textDecorationLine: 'line-through', color: colors.textMuted },
-  bold: { fontWeight: '800' },
-  offline: {
-    backgroundColor: colors.danger,
-    borderRadius: radius.md,
-    padding: space.md,
-    marginTop: space.md,
-  },
-  offlineTitle: { color: '#FFF', fontWeight: '800', fontSize: font.body + 2 },
-  offlineBody: { color: '#FFF', fontSize: font.body, marginTop: 2 },
-  directions: { marginTop: space.sm },
-  directionsRow: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },
-  directionsApp: { flexGrow: 1, paddingHorizontal: space.md },
-  empty: { alignItems: 'center', paddingVertical: 64, paddingHorizontal: space.xl },
-  emptyTitle: { fontSize: font.title, fontWeight: '700', color: colors.text, textAlign: 'center' },
-  emptyBody: { fontSize: font.body, color: colors.textMuted, marginTop: space.sm, textAlign: 'center' },
+  pillText: { fontFamily: fonts[700], fontSize: 14, lineHeight: 18 },
+  dotWrap: { width: 10, height: 10, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  segments: { flexDirection: 'row', gap: 6, marginTop: space[3] + 2, marginBottom: space[4] },
+  segment: { flex: 1, height: 6, borderRadius: 3 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[5], paddingTop: space[2] },
+  back: { width: 44, height: 44, marginLeft: -space[3], alignItems: 'center', justifyContent: 'center' },
+  sub: { opacity: 0.85, marginBottom: 2 },
+  titleSm: { fontFamily: fonts[800], fontSize: 24, lineHeight: 28 },
 });

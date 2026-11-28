@@ -4,7 +4,13 @@ import { canCheckIn, nextStopIndex, plannedStopTimes, scheduleStatus, stopDelayM
 import { directionsUrl } from '../src/domain/navigation';
 import { formatClockAt } from '../src/domain/schedule';
 import { advanceBlockedReason } from '../src/domain/status';
-import { applyOutbox, dropFrom } from '../src/state/assignmentsReducer';
+import {
+  applyOutbox,
+  assignmentsReducer,
+  dropFrom,
+  initialAssignmentsState,
+  shouldShowOfflineShade,
+} from '../src/state/assignmentsReducer';
 import type { Assignment, PendingOp } from '../src/domain/types';
 
 function job(extra: Partial<Assignment> = {}): Assignment {
@@ -131,4 +137,21 @@ test('directions prefer coordinates over the address', () => {
   assert.equal(directionsUrl('waze', 'Bay 4', loc), 'https://waze.com/ul?ll=52.5,13.4&navigate=yes');
   assert.match(directionsUrl('google', 'Bay 4', loc), /destination=52\.5,13\.4/);
   assert.match(directionsUrl('apple', 'Bay 4, Berlin'), /daddr=Bay%204%2C%20Berlin/);
+});
+
+// ---------------------------------------------------------------- offline shade
+
+test('the offline shade waits for two failed syncs, unless an action is stuck', () => {
+  let s = assignmentsReducer({ ...initialAssignmentsState, hydrated: true }, { type: 'network_failed' });
+  s = assignmentsReducer(s, { type: 'sync_failed' });
+  assert.equal(shouldShowOfflineShade(s), false, 'one blip is not enough');
+  s = assignmentsReducer(s, { type: 'sync_failed' });
+  assert.equal(shouldShowOfflineShade(s), true);
+  s = assignmentsReducer(s, { type: 'fetch_succeeded', assignments: [], at: 'T' });
+  assert.equal(s.failedSyncs, 0);
+  assert.equal(shouldShowOfflineShade(s), false);
+
+  let t = assignmentsReducer({ ...initialAssignmentsState, hydrated: true }, { type: 'network_failed' });
+  t = assignmentsReducer(t, { type: 'enqueued', op: { opId: 'o', kind: 'stop', assignmentId: 'a', index: 0, at: 'T' } });
+  assert.equal(shouldShowOfflineShade(t), true, 'a tap while offline shows it at once');
 });

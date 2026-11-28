@@ -1,128 +1,104 @@
 import { StyleSheet, Text, View } from 'react-native';
-import {
-  canCheckIn,
-  formatPunctuality,
-  nextStopIndex,
-  punctuality,
-  scheduleStatus,
-  stopDelayMinutes,
-  type Punctuality,
-} from '../domain/itinerary';
-import { formatClockAt, parseWallClock } from '../domain/schedule';
+import { canCheckIn, formatPunctuality, nextStopIndex, punctuality, stopDelayMinutes } from '../domain/itinerary';
 import type { Assignment } from '../domain/types';
-import { Button, DirectionsButton } from './components';
-import { colors, font, radius, space, statusColor } from './theme';
+import { Button, PulseRing } from './components';
+import { haptics } from './haptics';
+import { fonts, space, useTheme } from './theme';
 
-const toneColor = (p: Punctuality) => (p.kind === 'late' ? colors.danger : colors.ok);
+const NODE = 20;
 
 /**
- * Stops as a vertical timeline. While the trip is in progress the next stop has a big
- * "Passed" button; each passed stop shows when and how far off the plan it was.
+ * Stops on a vertical rail. While the trip is in progress the current stop pulses and has an
+ * inline "Check in"; passed stops show how far off the plan they were.
  */
-export function ItineraryTimeline({
-  assignment: a,
-  now,
-  onCheckIn,
-}: {
-  assignment: Assignment;
-  now: number;
-  onCheckIn: (index: number) => void;
-}) {
+export function ItineraryTimeline({ assignment: a, onCheckIn }: { assignment: Assignment; onCheckIn: (index: number) => void }) {
+  const { colors } = useTheme();
   const active = a.status === 'in_progress';
   const next = nextStopIndex(a);
-  const overall = active ? scheduleStatus(a, now) : null;
-  const { offsetMinutes } = parseWallClock(a.start.time);
+  const driving = colors.status.in_progress;
 
   return (
     <View>
-      {overall ? (
-        <View style={[styles.overall, { backgroundColor: toneColor(overall) }]} accessibilityLiveRegion="polite">
-          <Text style={styles.overallText}>{overall.kind === 'on_time' ? 'On schedule' : `Running ${formatPunctuality(overall)}`}</Text>
-        </View>
-      ) : null}
-
       {a.itinerary.map((s, i) => {
         const passed = !!s.passedAt;
-        const isNext = active && i === next;
+        const current = active && i === next;
+        const upcoming = !passed && !current;
         const delay = stopDelayMinutes(a, i);
         const p = delay === null ? null : punctuality(delay);
         const last = i === a.itinerary.length - 1;
         return (
-          <View key={`${i}-${s.stop}`} style={styles.row}>
+          <View
+            key={`${i}-${s.stop}`}
+            style={styles.row}
+            accessible={!current}
+            accessibilityLabel={`${s.time} ${s.stop}${passed ? `, passed${p ? `, ${formatPunctuality(p)}` : ''}` : current ? ', current stop' : ''}`}
+          >
+            <Text style={[styles.time, { color: upcoming ? colors.inkMuted : colors.ink }]}>{s.time}</Text>
+
             <View style={styles.rail}>
-              <View
-                style={[
-                  styles.dot,
-                  passed && { backgroundColor: statusColor.completed, borderColor: statusColor.completed },
-                  isNext && { borderColor: statusColor.in_progress, borderWidth: 4 },
-                ]}
-              >
-                {passed ? <Text style={styles.check}>✓</Text> : null}
+              {!last ? <View style={[styles.line, { backgroundColor: passed ? driving : colors.line }]} /> : null}
+              <View style={styles.nodeWrap}>
+                {current ? (
+                  <>
+                    <PulseRing color={driving} diameter={NODE} />
+                    <PulseRing color={driving} diameter={NODE} delay={900} />
+                  </>
+                ) : null}
+                <View
+                  style={[
+                    styles.node,
+                    passed || current
+                      ? { backgroundColor: driving, borderColor: driving }
+                      : { backgroundColor: colors.surface, borderColor: colors.line },
+                  ]}
+                >
+                  {passed ? <Text style={styles.check}>✓</Text> : null}
+                </View>
               </View>
-              {!last ? <View style={[styles.line, passed && { backgroundColor: statusColor.completed }]} /> : null}
             </View>
 
-            <View style={[styles.body, !last && { paddingBottom: space.lg }]}>
-              <View style={styles.head}>
-                <Text style={[styles.time, passed && styles.muted]}>{s.time}</Text>
-                <Text style={[styles.stop, isNext && styles.stopNext, passed && styles.muted]}>{s.stop}</Text>
+            <View style={[styles.body, !last && { paddingBottom: space[4] }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[current ? styles.nameCurrent : styles.name, { color: upcoming ? colors.inkMuted : colors.ink }]}>{s.stop}</Text>
+                {passed && p ? (
+                  <Text style={[styles.punct, { color: p.kind === 'late' ? colors.danger : colors.success }]}>
+                    ✓ {p.kind === 'on_time' ? 'on time' : formatPunctuality(p)}
+                  </Text>
+                ) : null}
               </View>
-              {passed && s.passedAt ? (
-                <Text style={styles.passed}>
-                  Passed {formatClockAt(s.passedAt, offsetMinutes)}
-                  {p ? <Text style={{ color: toneColor(p), fontWeight: '800' }}>{`  ·  ${formatPunctuality(p)}`}</Text> : null}
-                </Text>
-              ) : null}
-              {isNext ? (
-                <>
-                  <Button
-                    label={i === 0 ? 'Departed this stop' : 'Passed this stop'}
-                    size="large"
-                    onPress={() => onCheckIn(i)}
-                    disabled={!canCheckIn(a, i)}
-                    accessibilityHint={`Marks ${s.stop} as passed now`}
-                    style={{ marginTop: space.sm }}
-                  />
-                  <DirectionsButton place={s.stop} location={s.location} />
-                </>
+              {current ? (
+                <Button
+                  label="Check in"
+                  disabled={!canCheckIn(a, i)}
+                  accessibilityHint={`Marks ${s.stop} as passed now`}
+                  onPress={() => {
+                    haptics.stopCheckIn();
+                    onCheckIn(i);
+                  }}
+                />
               ) : null}
             </View>
           </View>
         );
       })}
-
-      {active && next === -1 ? <Text style={styles.allDone}>All stops passed. Complete the trip when everyone is off.</Text> : null}
-      {!active && a.status !== 'completed' ? <Text style={styles.hint}>Check off stops here once the trip has started.</Text> : null}
+      {!active && a.status !== 'completed' ? (
+        <Text style={[styles.hint, { color: colors.inkMuted }]}>Check in at each stop once the trip has started.</Text>
+      ) : null}
     </View>
   );
 }
 
-const DOT = 26;
-
 const styles = StyleSheet.create({
-  overall: { borderRadius: radius.sm, paddingVertical: space.sm, paddingHorizontal: space.md, marginBottom: space.lg },
-  overallText: { color: '#FFF', fontWeight: '800', fontSize: font.body + 2, textAlign: 'center' },
-  row: { flexDirection: 'row', gap: space.md },
-  rail: { width: DOT, alignItems: 'center' },
-  dot: {
-    width: DOT,
-    height: DOT,
-    borderRadius: DOT / 2,
-    borderWidth: 2,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  check: { color: '#FFF', fontWeight: '800', fontSize: 14 },
-  line: { flex: 1, width: 3, backgroundColor: colors.border, marginVertical: 2 },
-  body: { flex: 1 },
-  head: { flexDirection: 'row', gap: space.md, alignItems: 'baseline', minHeight: DOT },
-  time: { width: 56, fontSize: font.body + 2, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] },
-  stop: { flex: 1, fontSize: font.body + 2, color: colors.text },
-  stopNext: { fontWeight: '800' },
-  muted: { color: colors.textMuted },
-  passed: { fontSize: font.body, color: colors.textMuted, marginTop: 2, marginLeft: 56 + space.md },
-  allDone: { marginTop: space.md, fontSize: font.body, fontWeight: '700', color: colors.ok },
-  hint: { marginTop: space.md, fontSize: font.caption, color: colors.textMuted },
+  row: { flexDirection: 'row', minHeight: 58 },
+  time: { width: 52, fontFamily: fonts[700], fontSize: 17, lineHeight: 24, fontVariant: ['tabular-nums'], paddingTop: 2 },
+  rail: { width: 28, alignItems: 'center' },
+  line: { position: 'absolute', top: 18, bottom: -4, width: 3 },
+  nodeWrap: { marginTop: 4, width: NODE, height: NODE, alignItems: 'center', justifyContent: 'center' },
+  node: { width: NODE, height: NODE, borderRadius: NODE / 2, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
+  check: { color: '#ffffff', fontFamily: fonts[800], fontSize: 10, lineHeight: 12 },
+  body: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: space[2], paddingLeft: space[2] },
+  name: { fontFamily: fonts[600], fontSize: 17, lineHeight: 24, paddingTop: 2 },
+  nameCurrent: { fontFamily: fonts[800], fontSize: 17, lineHeight: 24, paddingTop: 2 },
+  punct: { fontFamily: fonts[600], fontSize: 13, lineHeight: 18 },
+  hint: { fontFamily: fonts[500], fontSize: 13, lineHeight: 18, marginTop: space[2] },
 });

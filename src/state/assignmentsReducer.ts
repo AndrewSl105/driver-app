@@ -17,6 +17,8 @@ export interface AssignmentsState {
   offline: boolean;
   /** Server refused an action (e.g. dispatch already changed the job). Shown once. */
   notice: string | null;
+  /** Schedule fetches that failed for network reasons in a row (not flushes: one sync can do both). */
+  failedSyncs: number;
 }
 
 export const initialAssignmentsState: AssignmentsState = {
@@ -27,6 +29,7 @@ export const initialAssignmentsState: AssignmentsState = {
   loading: false,
   offline: false,
   notice: null,
+  failedSyncs: 0,
 };
 
 export type AssignmentsAction =
@@ -35,6 +38,7 @@ export type AssignmentsAction =
   | { type: 'fetch_succeeded'; assignments: Assignment[]; at: string }
   | { type: 'fetch_discarded' }
   | { type: 'network_failed' }
+  | { type: 'sync_failed' }
   | { type: 'enqueued'; op: PendingOp }
   | { type: 'op_confirmed'; opId: string; assignment: Assignment }
   | { type: 'op_rejected'; opId: string; assignment?: Assignment; message: string }
@@ -47,17 +51,20 @@ export function assignmentsReducer(state: AssignmentsState, action: AssignmentsA
     case 'fetch_started':
       return { ...state, loading: true };
     case 'fetch_succeeded':
-      return { ...state, loading: false, offline: false, server: action.assignments, lastSyncedAt: action.at };
+      return { ...state, loading: false, offline: false, failedSyncs: 0, server: action.assignments, lastSyncedAt: action.at };
     case 'fetch_discarded':
       return { ...state, loading: false, offline: false };
     case 'network_failed':
       return { ...state, loading: false, offline: true };
+    case 'sync_failed':
+      return { ...state, failedSyncs: state.failedSyncs + 1 };
     case 'enqueued':
       return { ...state, outbox: [...state.outbox, action.op] };
     case 'op_confirmed':
       return {
         ...state,
         offline: false,
+        failedSyncs: 0,
         outbox: state.outbox.filter((o) => o.opId !== action.opId),
         server: upsert(state.server, action.assignment),
       };
@@ -134,6 +141,14 @@ function applyOp(a: Assignment, op: PendingOp): Assignment {
       return never;
     }
   }
+}
+
+/**
+ * When the "No signal" shade shows. One failed sync is often a blip (a tunnel, a lift), so wait for
+ * two in a row; but if the driver has just done something that is now stuck on the phone, say so at once.
+ */
+export function shouldShowOfflineShade(s: Pick<AssignmentsState, 'offline' | 'failedSyncs' | 'outbox'>): boolean {
+  return s.offline && (s.failedSyncs >= 2 || s.outbox.length > 0);
 }
 
 export function pendingCountFor(outbox: readonly PendingOp[], assignmentId: string): number {

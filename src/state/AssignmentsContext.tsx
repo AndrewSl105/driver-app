@@ -154,6 +154,7 @@ export function AssignmentsProvider({ session, onUnauthorized, children }: Props
       }
       dispatch({ type: 'fetch_succeeded', assignments, at: new Date().toISOString() });
     } catch (err) {
+      if (err instanceof NetworkError) dispatch({ type: 'sync_failed' });
       if (handleError(err) === 'other') dispatch({ type: 'network_failed' });
     }
   }, [token, flush, handleError]);

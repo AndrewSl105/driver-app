@@ -1,14 +1,25 @@
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Linking, StyleSheet, View } from 'react-native';
 import { REPORT_CODES, REPORT_COOLDOWN_MS, REPORT_LABEL } from '../domain/reports';
 import { formatClockAt, parseWallClock } from '../domain/schedule';
 import type { Assignment, PendingOp, ReportCode } from '../domain/types';
-import { Button } from './components';
-import { colors, font, radius, space } from './theme';
+import { Button, Card, Txt } from './components';
+import { haptics } from './haptics';
+import { HoldToConfirm } from './HoldToConfirm';
+import { useToast } from './SheetHost';
+import { radius, space, useTheme } from './theme';
+
+const SHORT_LABEL: Record<ReportCode, string> = {
+  delay_10: 'Running late',
+  traffic: 'Stuck in traffic',
+  breakdown: 'Breakdown',
+  passenger_issue: 'Passenger issue',
+};
 
 /**
- * Talk to dispatch without typing: a big call button plus one-tap reports.
- * Reports go through the same offline queue as status updates, so a "breakdown" sent from a
- * dead zone still reaches dispatch once the bus has signal again.
+ * Tell dispatch without typing. Three reports are one tap with a 5 s Undo (the send waits for the
+ * toast, which commits even if the driver leaves the screen); a breakdown is alarming, so it's a hold,
+ * goes out at once, and turns the call button yellow. Everything rides the offline queue.
  */
 export function DispatchPanel({
   assignment: a,
@@ -23,6 +34,10 @@ export function DispatchPanel({
   now: number;
   onReport: (code: ReportCode) => void;
 }) {
+  const { colors } = useTheme();
+  const toast = useToast();
+  const [undoable, setUndoable] = useState<ReportCode | null>(null);
+
   const reports = a.reports ?? [];
   const pendingIds = new Set(outbox.filter((o) => o.kind === 'report').map((o) => o.opId));
   const recentlySent = (code: ReportCode) =>
@@ -30,56 +45,97 @@ export function DispatchPanel({
   const brokeDown = reports.some((r) => r.code === 'breakdown');
   const { offsetMinutes } = parseWallClock(a.start.time);
 
-  return (
-    <View style={styles.wrap}>
-      {dispatchPhone ? (
-        <Button
-          label="📞  Call dispatch"
-          size="large"
-          variant={brokeDown ? 'warning' : 'primary'}
-          onPress={() => Linking.openURL(`tel:${dispatchPhone}`).catch(() => {})}
-          accessibilityHint={`Calls ${dispatchPhone}`}
-        />
-      ) : null}
+  const tapReport = (code: ReportCode) => {
+    haptics.reportSent();
+    setUndoable(code);
+    toast({
+      text: `Sending “${REPORT_LABEL[code]}”`,
+      action: { label: 'Undo', onPress: () => setUndoable(null) },
+      onExpire: () => {
+        onReport(code);
+        setUndoable(null);
+      },
+    });
+  };
 
-      <Text style={styles.caption}>Or tell dispatch in one tap</Text>
+  const call = () => dispatchPhone && Linking.openURL(`tel:${dispatchPhone}`).catch(() => {});
+
+  return (
+    <View style={{ gap: space[2] }}>
       <View style={styles.grid}>
-        {REPORT_CODES.map((code) => {
+        {REPORT_CODES.filter((c) => c !== 'breakdown').map((code) => {
           const sent = recentlySent(code);
+          const waiting = undoable === code;
           return (
             <Button
               key={code}
-              label={sent ? `✓ ${REPORT_LABEL[code]}` : REPORT_LABEL[code]}
-              variant={code === 'breakdown' && !sent ? 'warning' : 'secondary'}
-              disabled={sent}
-              onPress={() => onReport(code)}
-              style={styles.report}
+              label={sent ? `✓ ${SHORT_LABEL[code]}` : waiting ? 'Sending…' : SHORT_LABEL[code]}
+              variant="outline"
+              disabled={sent || waiting}
+              onPress={() => tapReport(code)}
+              accessibilityHint={`Tells dispatch: ${REPORT_LABEL[code]}`}
+              style={styles.cell}
             />
           );
         })}
+        <View style={[styles.cell, styles.holdCell, { borderColor: colors.danger, backgroundColor: colors.surface }]}>
+          {recentlySent('breakdown') ? (
+            <Txt variant="bodyLg" color={colors.danger} style={{ paddingVertical: space[3] }}>
+              ✓ Breakdown reported
+            </Txt>
+          ) : (
+            <HoldToConfirm
+              compact
+              tone="danger"
+              title="Breakdown"
+              onConfirm={() => {
+                onReport('breakdown');
+                toast({ text: 'Breakdown reported. Call dispatch now.' });
+              }}
+            />
+          )}
+        </View>
       </View>
 
+      {dispatchPhone ? (
+        <Button
+          label={`Call dispatch · ${dispatchPhone}`}
+          variant={brokeDown ? 'warn' : 'primary'}
+          size={brokeDown ? 'large' : 'normal'}
+          onPress={call}
+          accessibilityHint={`Calls ${dispatchPhone}`}
+          style={{ marginTop: space[1] }}
+        />
+      ) : null}
+
       {reports.length > 0 ? (
-        <View style={styles.log}>
-          {[...reports].reverse().map((r) => (
-            <Text key={r.id} style={styles.logLine}>
-              {formatClockAt(r.at, offsetMinutes)}  {REPORT_LABEL[r.code]}
-              <Text style={{ color: pendingIds.has(r.id) ? colors.danger : colors.ok, fontWeight: '700' }}>
-                {pendingIds.has(r.id) ? '  · waiting for signal' : '  · sent ✓'}
-              </Text>
-            </Text>
-          ))}
-        </View>
+        <Card style={{ padding: space[4], gap: 2 }}>
+          {[...reports].reverse().map((r) => {
+            const waiting = pendingIds.has(r.id);
+            return (
+              <Txt key={r.id}>
+                {formatClockAt(r.at, offsetMinutes)}  {REPORT_LABEL[r.code]}
+                <Txt color={waiting ? colors.danger : colors.success}>
+                  {waiting ? '  · waiting for signal' : '  · sent ✓'}
+                </Txt>
+              </Txt>
+            );
+          })}
+        </Card>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: space.sm },
-  caption: { fontSize: font.caption, color: colors.textMuted, marginTop: space.sm },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  report: { flexBasis: '47%', flexGrow: 1, paddingHorizontal: space.sm },
-  log: { marginTop: space.sm, padding: space.md, borderRadius: radius.sm, backgroundColor: colors.bg, gap: 2 },
-  logLine: { fontSize: font.body, color: colors.text, fontVariant: ['tabular-nums'] },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
+  cell: { flexBasis: '47%', flexGrow: 1 },
+  holdCell: {
+    minHeight: 80,
+    borderWidth: 1.5,
+    borderRadius: radius.md,
+    paddingHorizontal: space[2],
+    paddingVertical: space[2],
+    justifyContent: 'center',
+  },
 });

@@ -1,17 +1,20 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { validateIdentifier } from '../domain/identifier';
 import { useAuth } from '../state/AuthContext';
-import { Button } from '../ui/components';
-import { colors, font, radius, space, tapTarget } from '../ui/theme';
+import { Button, Card, panelStyle, ScreenHeader, Txt } from '../ui/components';
+import { fonts, radius, size, space, useTheme } from '../ui/theme';
 
 export default function LoginScreen() {
   const { login } = useAuth();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [focused, setFocused] = useState<'id' | 'pw' | null>(null);
 
   const submit = async () => {
     const problem = validateIdentifier(identifier) ?? (password ? null : 'Enter your password.');
@@ -30,76 +33,95 @@ export default function LoginScreen() {
     }
   };
 
+  const input = (which: 'id' | 'pw') => [
+    styles.input,
+    {
+      backgroundColor: colors.surface,
+      color: colors.ink,
+      borderColor: focused === which ? colors.brand : colors.line,
+    },
+  ];
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View>
-          <Text style={styles.title}>Driver login</Text>
-          <Text style={styles.subtitle}>Your shifts and live job status.</Text>
-        </View>
+    <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
+      <ScreenHeader sub="Rukh · for drivers" title="Driver login" />
+      <KeyboardAvoidingView style={panelStyle(colors.bg)} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space[8] }]}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Card>
+            <Txt variant="caption" color={colors.inkMuted} style={styles.label}>
+              Phone or email
+            </Txt>
+            <TextInput
+              value={identifier}
+              onChangeText={setIdentifier}
+              onFocus={() => setFocused('id')}
+              onBlur={() => setFocused(null)}
+              placeholder="+49 151 … or name@company.com"
+              placeholderTextColor={colors.inkMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+              textContentType="username"
+              keyboardType="email-address"
+              returnKeyType="next"
+              style={input('id')}
+              accessibilityLabel="Phone number or email"
+            />
 
-        <View style={styles.form}>
-          <Text style={styles.label}>Phone or email</Text>
-          <TextInput
-            value={identifier}
-            onChangeText={setIdentifier}
-            placeholder="+49 151 … or name@company.com"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="username"
-            textContentType="username"
-            keyboardType="email-address"
-            returnKeyType="next"
-            style={styles.input}
-            accessibilityLabel="Phone number or email"
-          />
+            <Txt variant="caption" color={colors.inkMuted} style={styles.label}>
+              Password
+            </Txt>
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              onFocus={() => setFocused('pw')}
+              onBlur={() => setFocused(null)}
+              placeholder="Password"
+              placeholderTextColor={colors.inkMuted}
+              secureTextEntry
+              autoComplete="current-password"
+              textContentType="password"
+              returnKeyType="go"
+              onSubmitEditing={submit}
+              style={input('pw')}
+              accessibilityLabel="Password"
+            />
 
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Password"
-            secureTextEntry
-            autoComplete="current-password"
-            textContentType="password"
-            returnKeyType="go"
-            onSubmitEditing={submit}
-            style={styles.input}
-            accessibilityLabel="Password"
-          />
+            <View style={styles.errorBox}>
+              {error ? (
+                <Txt color={colors.danger} accessibilityRole="alert">
+                  {error}
+                </Txt>
+              ) : null}
+            </View>
 
-          {error ? (
-            <Text style={styles.error} accessibilityRole="alert">
-              {error}
-            </Text>
-          ) : null}
+            <Button label="Log in" onPress={submit} loading={submitting} size="large" />
+          </Card>
 
-          <Button label="Log in" onPress={submit} loading={submitting} size="large" style={{ marginTop: space.lg }} />
-        </View>
-
-        <Text style={styles.hint}>Demo: driver@49x.test or +49 151 12345678 · password shuttle123</Text>
+          <Txt variant="caption" color={colors.inkMuted} style={styles.hint}>
+            Demo: driver@49x.test or +49 151 12345678 · password shuttle123
+          </Txt>
+        </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
-  container: { flex: 1, padding: space.xl, justifyContent: 'space-between', maxWidth: 480, width: '100%', alignSelf: 'center' },
-  title: { fontSize: font.hero, fontWeight: '800', color: colors.text, marginTop: space.xl },
-  subtitle: { fontSize: font.body, color: colors.textMuted, marginTop: space.xs },
-  form: { gap: space.xs },
-  label: { fontSize: font.caption, fontWeight: '700', color: colors.textMuted, marginTop: space.md },
+  content: { padding: space[4], paddingTop: space[5], maxWidth: 520, width: '100%', alignSelf: 'center' },
+  label: { fontFamily: fonts[700], marginBottom: space[2] - 2, marginTop: space[2] },
   input: {
-    minHeight: tapTarget.min,
+    minHeight: size.tapMin,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    paddingHorizontal: space.lg,
-    fontSize: font.body + 2,
-    color: colors.text,
+    borderWidth: 1.5,
+    paddingHorizontal: space[4],
+    fontFamily: fonts[500],
+    fontSize: 18,
+    marginBottom: space[2],
   },
-  error: { color: colors.danger, fontSize: font.body, marginTop: space.sm },
-  hint: { fontSize: font.caption, color: colors.textMuted, textAlign: 'center' },
+  errorBox: { minHeight: 24, marginVertical: space[2] },
+  hint: { textAlign: 'center', marginTop: space[4] },
 });

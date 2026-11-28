@@ -11,7 +11,10 @@ const keys = {
   // Per driver, so a pending update is never sent under another driver's account,
   // and a driver who logs out with unsynced updates gets them back on the next login.
   assignments: (driverId: string) => `driver-app/${SCHEMA}/${driverId}/assignments`,
+  theme: `driver-app/${SCHEMA}/theme`,
 };
+
+type ThemePreference = 'auto' | 'day' | 'night';
 
 export interface AssignmentsSnapshot {
   server: Assignment[];
@@ -36,4 +39,10 @@ export const storage = {
   loadAssignments: (driverId: string) => readJson<AssignmentsSnapshot>(keys.assignments(driverId)),
   saveAssignments: (driverId: string, snap: AssignmentsSnapshot) =>
     AsyncStorage.setItem(keys.assignments(driverId), JSON.stringify(snap)),
+
+  loadTheme: async (): Promise<ThemePreference | null> => {
+    const v = await readJson<string>(keys.theme);
+    return v === 'auto' || v === 'day' || v === 'night' ? v : null;
+  },
+  saveTheme: (p: ThemePreference) => AsyncStorage.setItem(keys.theme, JSON.stringify(p)),
 };

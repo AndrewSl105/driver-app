@@ -1,38 +1,228 @@
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import * as SystemUI from 'expo-system-ui';
+import { useColorScheme, type TextStyle } from 'react-native';
+import { Easing, ReduceMotion } from 'react-native-reanimated';
+import { storage } from '../data/storage';
 import type { AssignmentStatus } from '../domain/types';
 
-/** Placeholder tokens. The visual design pass replaces these, screens only read from here. */
-export const colors = {
-  bg: '#F4F4F1',
-  surface: '#FFFFFF',
-  text: '#111111',
-  textMuted: '#5E5E5A',
-  border: '#DDDDD8',
-  primary: '#111111',
-  onPrimary: '#FFFFFF',
-  warning: '#FFD23F',
-  onWarning: '#111111',
-  danger: '#C62828',
-  ok: '#2E7D32',
+/**
+ * "Rukh" design tokens, Rail blue palette.
+ * Colours come in two themes. Spacing, radius, type, size and motion are theme-independent.
+ * Screens read colours only through useTheme(), so a theme switch repaints at once (never animated).
+ */
+
+export type Scheme = 'day' | 'night';
+export type ThemePreference = 'auto' | Scheme;
+
+export interface Colors {
+  brand: string;
+  onBrand: string;
+  headerBg: string;
+  onHeader: string;
+  bg: string;
+  surface: string;
+  surface2: string;
+  ink: string;
+  inkMuted: string;
+  line: string;
+  accentSky: string;
+  /** Dispatcher changes ONLY (and the call button after a breakdown report). */
+  warn: string;
+  onWarn: string;
+  flash: string;
+  danger: string;
+  success: string;
+  scrim: string;
+  status: Record<AssignmentStatus, string>;
+}
+
+const day: Colors = {
+  brand: '#223a8e',
+  onBrand: '#ffffff',
+  headerBg: '#223a8e',
+  onHeader: '#ffffff',
+  bg: '#eef0f6',
+  surface: '#ffffff',
+  surface2: '#edeff5',
+  ink: '#23252f',
+  inkMuted: '#5f6371',
+  line: '#d7dae4',
+  accentSky: '#1677c9',
+  warn: '#ffc83d',
+  onWarn: '#23252f',
+  flash: '#ffe7a3',
+  danger: '#c93434',
+  success: '#1a8f50',
+  scrim: 'rgba(14,22,56,0.45)',
+  status: {
+    not_started: '#8a8fa0',
+    on_the_way: '#1677c9',
+    arrived_at_pickup: '#6c5ce7',
+    in_progress: '#223a8e',
+    completed: '#1a8f50',
+  },
 };
 
-export const statusColor: Record<AssignmentStatus, string> = {
-  not_started: '#8A8A85',
-  on_the_way: '#1565C0',
-  arrived_at_pickup: '#6A1B9A',
-  in_progress: '#EF6C00',
-  completed: '#2E7D32',
+const night: Colors = {
+  brand: '#3f5bf0',
+  onBrand: '#ffffff',
+  headerBg: '#000000',
+  onHeader: '#f2f3f7',
+  bg: '#000000',
+  surface: '#121317',
+  surface2: '#1c1e24',
+  ink: '#f2f3f7',
+  inkMuted: '#9ba0ae',
+  line: '#2a2d35',
+  accentSky: '#5ab8ff',
+  warn: '#ffc83d',
+  onWarn: '#23252f',
+  flash: '#4a3b05',
+  danger: '#ff6b6b',
+  success: '#3dd68c',
+  scrim: 'rgba(0,0,0,0.65)',
+  status: {
+    not_started: '#6e7383',
+    on_the_way: '#5ab8ff',
+    arrived_at_pickup: '#a79bff',
+    in_progress: '#7b93ff',
+    completed: '#3dd68c',
+  },
 };
 
-export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
-export const radius = { sm: 6, md: 12 };
+export const palettes: Record<Scheme, Colors> = { day, night };
 
+export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32 } as const;
+export const radius = { sm: 10, md: 16, lg: 24, xl: 32, pill: 999 } as const;
 /** Drivers tap with gloves, in a moving vehicle: generous minimums. */
-export const tapTarget = { min: 56, primary: 72 };
+export const size = { tapMin: 56, tapPrimary: 72, hold: 104 } as const;
 
-export const font = {
-  caption: 13,
-  body: 16,
-  title: 20,
-  time: 28,
-  hero: 34,
+/** How far the content panel overlaps the coloured header. */
+export const PANEL_OVERLAP = 30;
+
+/** One file per weight: fontWeight on a custom family falls back to the system font on Android. */
+export const fonts = {
+  400: 'Onest_400Regular',
+  500: 'Onest_500Medium',
+  600: 'Onest_600SemiBold',
+  700: 'Onest_700Bold',
+  800: 'Onest_800ExtraBold',
+} as const;
+
+const tabular: TextStyle['fontVariant'] = ['tabular-nums'];
+
+export const type = {
+  display: { fontFamily: fonts[800], fontSize: 34, lineHeight: 38, letterSpacing: -0.5, fontVariant: tabular },
+  timeXl: { fontFamily: fonts[800], fontSize: 44, lineHeight: 46, letterSpacing: -0.8, fontVariant: tabular },
+  time: { fontFamily: fonts[700], fontSize: 28, lineHeight: 32, letterSpacing: -0.3, fontVariant: tabular },
+  title: { fontFamily: fonts[700], fontSize: 22, lineHeight: 28, fontVariant: tabular },
+  bodyLg: { fontFamily: fonts[600], fontSize: 18, lineHeight: 24, fontVariant: tabular },
+  body: { fontFamily: fonts[400], fontSize: 16, lineHeight: 22, fontVariant: tabular },
+  label: { fontFamily: fonts[700], fontSize: 13, lineHeight: 16, letterSpacing: 0.6, textTransform: 'uppercase' },
+  caption: { fontFamily: fonts[500], fontSize: 13, lineHeight: 18, fontVariant: tabular },
+} satisfies Record<string, TextStyle>;
+
+export type TypeVariant = keyof typeof type;
+
+/** Durations in ms. Every timing in a component comes from here. */
+export const motion = {
+  tap: 120,
+  base: 240,
+  sheet: 420,
+  sheetOut: 260,
+  hold: 1200,
+  /** Draining an unfinished hold runs at 3× speed. */
+  holdDrain: 400,
+  burst: 600,
+  flash: 1600,
+  pulse: 1800,
+  snapBack: 320,
+  chevron: 1600,
+  confirmedLabel: 700,
+  stagger: 70,
+  diffStagger: 140,
+  strikeDelay: 260,
+  strike: 320,
+  arrowDelay: 520,
+  newValueDelay: 600,
+  newValue: 360,
+  toast: 2600,
+  undoWindow: 5000,
+  backOnline: 1600,
+  buzzGap: 400,
+} as const;
+
+export const easing = {
+  out: Easing.bezier(0.22, 1, 0.36, 1),
+  inOut: Easing.bezier(0.65, 0, 0.35, 1),
+  in: Easing.bezier(0.55, 0, 1, 0.45),
 };
+
+/** Slight overshoot. Under reduced motion, components switch to a timing instead. */
+export const sheetSpring = { damping: 18, stiffness: 180, mass: 1 } as const;
+
+/**
+ * Animations that do a job (hold progress, snap back, sheets) must run even with the system's
+ * Reduce Motion on: Reanimated's default would make them finish instantly, so a hold would fire on
+ * touch-down. Decorative loops check useReducedMotion() themselves and don't start at all.
+ */
+export const functional = { reduceMotion: ReduceMotion.Never } as const;
+
+/** Card elevation: a soft shadow by day, a hairline border at night (no shadows on true black). */
+export function cardChrome(c: Colors, scheme: Scheme) {
+  return scheme === 'day'
+    ? { boxShadow: '0px 1px 2px rgba(20,30,80,0.06)', borderWidth: 0 }
+    : { borderWidth: 1, borderColor: c.line };
+}
+
+export function sheetChrome(scheme: Scheme) {
+  return scheme === 'day' ? { boxShadow: '0px -10px 32px rgba(14,22,56,0.18)' } : {};
+}
+
+// ---------------------------------------------------------------- provider
+
+interface ThemeValue {
+  colors: Colors;
+  scheme: Scheme;
+  preference: ThemePreference;
+  setPreference: (p: ThemePreference) => void;
+  /** False until the saved preference is read, so the splash screen can wait for it. */
+  ready: boolean;
+}
+
+const ThemeContext = createContext<ThemeValue | null>(null);
+
+export function ThemeProvider({ children }: { children: ReactNode }) {
+  const system = useColorScheme();
+  const [preference, setPref] = useState<ThemePreference>('auto');
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    storage.loadTheme().then((p) => {
+      if (p) setPref(p);
+      setReady(true);
+    });
+  }, []);
+
+  const setPreference = useCallback((p: ThemePreference) => {
+    setPref(p);
+    storage.saveTheme(p).catch(() => {});
+  }, []);
+
+  const scheme: Scheme = preference === 'auto' ? (system === 'dark' ? 'night' : 'day') : preference;
+  // Root view colour behind everything (keyboard gaps, rotation, the area around a scaled screen).
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(palettes[scheme].headerBg).catch(() => {});
+  }, [scheme]);
+  const value = useMemo(
+    () => ({ colors: palettes[scheme], scheme, preference, setPreference, ready }),
+    [scheme, preference, setPreference, ready],
+  );
+  return createElement(ThemeContext.Provider, { value }, children);
+}
+
+export function useTheme(): ThemeValue {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) throw new Error('useTheme must be used inside ThemeProvider');
+  return ctx;
+}

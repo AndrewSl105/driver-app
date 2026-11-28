@@ -1,15 +1,19 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button } from './components';
-import { colors, font, radius, space, tapTarget } from './theme';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Button, Txt } from './components';
+import { haptics } from './haptics';
+import { easing, fonts, motion, radius, space, useTheme } from './theme';
+
+export const BOARDING_SHEET_ID = 'boarding';
+export const BOARDING_SHEET_PRIORITY = 10;
 
 /**
- * Head count on "Start trip". For factory shuttles, "40 of 42 boarded" is the number the client
- * pays for and the one dispatch asks about, so it's captured at the moment it's known.
- * Defaults to the expected count: the common case is one tap.
- * Mounted only while open, so every opening starts from the expected count.
+ * Head count on "Start trip", shown in a blocking sheet. For factory shuttles "40 of 42 boarded"
+ * is the number the client pays for, so it's captured the moment it's known. Defaults to the
+ * expected count: the common case is one tap. Mounted per opening, so it always starts from there.
  */
-export function BoardingDialog({
+export function BoardingSheet({
   expected,
   seats,
   onConfirm,
@@ -20,84 +24,74 @@ export function BoardingDialog({
   onConfirm: (boarded: number) => void;
   onCancel: () => void;
 }) {
+  const { colors } = useTheme();
   const [count, setCount] = useState(expected);
-
   const max = Math.max(seats, expected);
-  const step = (d: number) => setCount((c) => Math.min(max, Math.max(0, c + d)));
+  const step = (d: number) => {
+    haptics.selection();
+    setCount((c) => Math.min(max, Math.max(0, c + d)));
+  };
   const missing = expected - count;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <Text style={styles.title}>How many passengers boarded?</Text>
+    <View>
+      <Txt variant="title" style={{ textAlign: 'center' }} accessibilityRole="header">
+        How many boarded?
+      </Txt>
 
-          <View style={styles.counter}>
-            <Stepper label="−" onPress={() => step(-1)} disabled={count <= 0} a11y="One fewer" />
-            <View style={styles.value} accessibilityLiveRegion="polite">
-              <Text style={styles.count}>{count}</Text>
-              <Text style={styles.of}>of {expected} expected</Text>
-            </View>
-            <Stepper label="+" onPress={() => step(1)} disabled={count >= max} a11y="One more" />
-          </View>
-
-          <Text style={[styles.diff, missing > 0 && { color: colors.danger }]}>
-            {missing === 0 ? 'Everyone on board' : missing > 0 ? `${missing} missing` : `${-missing} more than expected`}
-          </Text>
-
-          {count !== expected ? (
-            <Button label={`Reset to ${expected}`} variant="secondary" onPress={() => setCount(expected)} />
-          ) : null}
-          <Button label={`Start trip · ${count} on board`} size="large" onPress={() => onConfirm(count)} />
-          <Button label="Cancel" variant="secondary" onPress={onCancel} />
+      <View style={styles.counter}>
+        <Stepper label="−" a11y="One fewer" disabled={count <= 0} onPress={() => step(-1)} />
+        <View style={styles.value} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${count} of ${expected} expected`}>
+          <Text style={[styles.count, { color: colors.ink }]}>{count}</Text>
+          <Txt variant="caption" color={colors.inkMuted}>
+            of {expected} expected
+          </Txt>
         </View>
+        <Stepper label="+" a11y="One more" disabled={count >= max} onPress={() => step(1)} />
       </View>
-    </Modal>
+
+      <Txt
+        variant="bodyLg"
+        color={missing === 0 ? colors.success : colors.danger}
+        style={{ textAlign: 'center', marginBottom: space[4] }}
+      >
+        {missing === 0 ? 'Everyone on board' : missing > 0 ? `${missing} missing` : `${-missing} more than expected`}
+      </Txt>
+
+      <View style={{ gap: space[2] + 2 }}>
+        <Button label={`Start trip · ${count} on board`} size="large" onPress={() => onConfirm(count)} />
+        <Button label="Cancel" variant="secondary" onPress={onCancel} />
+      </View>
+    </View>
   );
 }
 
 function Stepper({ label, onPress, disabled, a11y }: { label: string; onPress: () => void; disabled: boolean; a11y: string }) {
+  const { colors } = useTheme();
+  const scale = useSharedValue(1);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
     <Pressable
       onPress={onPress}
+      onPressIn={() => scale.set(withTiming(0.95, { duration: motion.tap, easing: easing.out }))}
+      onPressOut={() => scale.set(withTiming(1, { duration: motion.tap, easing: easing.out }))}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={a11y}
-      hitSlop={8}
-      style={({ pressed }) => [styles.stepper, disabled && { opacity: 0.35 }, pressed && { opacity: 0.7 }]}
+      accessibilityState={{ disabled }}
+      hitSlop={6}
     >
-      <Text style={styles.stepperText}>{label}</Text>
+      <Animated.View style={[styles.stepper, { backgroundColor: colors.surface2 }, disabled && { opacity: 0.4 }, style]}>
+        <Text style={[styles.stepperText, { color: colors.ink }]}>{label}</Text>
+      </Animated.View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.md,
-    borderTopRightRadius: radius.md,
-    padding: space.xl,
-    paddingBottom: 40,
-    gap: space.md,
-    maxWidth: 640,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  title: { fontSize: font.title, fontWeight: '800', color: colors.text, textAlign: 'center' },
-  counter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: space.md },
-  stepper: {
-    width: tapTarget.primary + 8,
-    height: tapTarget.primary + 8,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: colors.text,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepperText: { fontSize: 40, fontWeight: '700', color: colors.text, lineHeight: 44 },
+  counter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: space[4] },
+  stepper: { width: 76, height: 76, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  stepperText: { fontFamily: fonts[600], fontSize: 36, lineHeight: 42 },
   value: { alignItems: 'center' },
-  count: { fontSize: 64, fontWeight: '900', color: colors.text, fontVariant: ['tabular-nums'] },
-  of: { fontSize: font.body, color: colors.textMuted },
-  diff: { textAlign: 'center', fontSize: font.body, fontWeight: '700', color: colors.ok },
+  count: { fontFamily: fonts[800], fontSize: 60, lineHeight: 64, fontVariant: ['tabular-nums'] },
 });

@@ -1,0 +1,136 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  FadeInUp,
+  FadeOutUp,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { useAssignments } from '../state/AssignmentsContext';
+import { shouldShowOfflineShade } from '../state/assignmentsReducer';
+import { haptics } from './haptics';
+import { easing, fonts, motion, space, useTheme } from './theme';
+
+type Phase = { kind: 'hidden' } | { kind: 'offline'; peak: number } | { kind: 'back'; sent: number };
+
+const ShadeContext = createContext<{ phase: Phase; pending: number } | null>(null);
+
+/**
+ * Decides when the "No signal" shade shows (see shouldShowOfflineShade) and when it turns green.
+ * One instance for the whole app, so the "back online" haptic fires once even with two screens mounted.
+ */
+export function OfflineShadeProvider({ children }: { children: ReactNode }) {
+  const state = useAssignments();
+  const pending = state.outbox.length;
+  const [phase, setPhase] = useState<Phase>({ kind: 'hidden' });
+
+  // Stay red until what was stuck has actually gone out, then turn green.
+  const wantOffline = shouldShowOfflineShade(state) || (phase.kind === 'offline' && pending > 0);
+  // Adjusting state while rendering (React's "store information from previous renders" pattern).
+  if (wantOffline && (phase.kind !== 'offline' || pending > phase.peak)) {
+    setPhase({ kind: 'offline', peak: Math.max(phase.kind === 'offline' ? phase.peak : 0, pending) });
+  } else if (!wantOffline && phase.kind === 'offline') {
+    setPhase({ kind: 'back', sent: phase.peak });
+  }
+
+  const back = phase.kind === 'back';
+  useEffect(() => {
+    if (!back) return;
+    haptics.backOnline();
+    const t = setTimeout(() => setPhase((p) => (p.kind === 'back' ? { kind: 'hidden' } : p)), motion.backOnline);
+    return () => clearTimeout(t);
+  }, [back]);
+
+  return <ShadeContext.Provider value={{ phase, pending }}>{children}</ShadeContext.Provider>;
+}
+
+/** Rendered in the flow of each screen header, so it pushes content down and never covers controls. */
+export function OfflineShade() {
+  const ctx = useContext(ShadeContext);
+  if (!ctx || ctx.phase.kind === 'hidden') return null;
+  return <Shade phase={ctx.phase} pending={ctx.pending} />;
+}
+
+function Shade({ phase, pending }: { phase: Exclude<Phase, { kind: 'hidden' }>; pending: number }) {
+  const { colors, scheme } = useTheme();
+  // White passes 4.5:1 on the Day danger/success; the brighter Night ones need the dark ink instead.
+  const fg = { color: scheme === 'day' ? WHITE : colors.onWarn };
+  const ok = phase.kind === 'back';
+  const p = useSharedValue(ok ? 1 : 0);
+  useEffect(() => {
+    p.set(withTiming(ok ? 1 : 0, { duration: motion.base, easing: easing.inOut }));
+  }, [ok, p]);
+  const danger = colors.danger;
+  const success = colors.success;
+  const bg = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.get(), [0, 1], [danger, success]) }));
+
+  const title = ok ? 'Back online' : 'No signal';
+  const body = ok
+    ? phase.sent > 0
+      ? `${phase.sent} update${phase.sent > 1 ? 's' : ''} sent to dispatch`
+      : 'Connected to dispatch again'
+    : 'Saved on this phone · will send when back online';
+
+  return (
+    <Animated.View
+      entering={FadeInUp.duration(motion.sheet).easing(easing.out)}
+      exiting={FadeOutUp.duration(motion.sheetOut).easing(easing.in)}
+      style={[styles.shade, bg]}
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={`${title}. ${body}`}
+    >
+      <View style={styles.icon}>
+        <Text style={[styles.iconText, fg]}>{ok ? '✓' : '!'}</Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.title, fg]}>{title}</Text>
+        <Text style={[styles.body, fg]}>{body}</Text>
+      </View>
+      {!ok ? (
+        <View style={styles.count}>
+          <Text style={[styles.countText, fg]}>{pending}</Text>
+        </View>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+const WHITE = '#ffffff';
+
+const styles = StyleSheet.create({
+  shade: {
+    marginHorizontal: 10,
+    marginTop: space[2],
+    marginBottom: space[1],
+    borderRadius: 22,
+    paddingVertical: space[3],
+    paddingHorizontal: space[4],
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space[3],
+  },
+  icon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconText: { color: WHITE, fontFamily: fonts[800], fontSize: 16 },
+  title: { color: WHITE, fontFamily: fonts[700], fontSize: 16, lineHeight: 20 },
+  body: { color: WHITE, fontFamily: fonts[500], fontSize: 13, lineHeight: 17 },
+  count: {
+    minWidth: 28,
+    height: 28,
+    borderRadius: 14,
+    paddingHorizontal: space[2],
+    backgroundColor: 'rgba(255,255,255,0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countText: { color: WHITE, fontFamily: fonts[800], fontSize: 14, fontVariant: ['tabular-nums'] },
+});

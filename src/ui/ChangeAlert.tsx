@@ -1,120 +1,112 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { parseWallClock, toEpoch } from '../domain/schedule';
 import { hasUnacknowledgedChange } from '../domain/status';
-import { useAssignments } from '../state/AssignmentsContext';
-import { Button, CHANGE_LABEL, formatChangeValue } from './components';
-import { colors, font, radius, space } from './theme';
+import { useAssignment, useAssignments } from '../state/AssignmentsContext';
+import { Button, Txt } from './components';
+import { DiffHighlight } from './DiffHighlight';
+import { haptics } from './haptics';
+import { recentChanges } from './recentChanges';
+import { useSheet } from './SheetHost';
+import { fonts, motion, radius, space, useTheme } from './theme';
+
+/** Above every other sheet: a dispatcher change pre-empts the head count. */
+export const CHANGE_SHEET_PRIORITY = 100;
+const SHEET_ID = 'dispatcher-change';
 
 /**
- * Full-screen interruption for a dispatcher change. A number that silently changes on screen is
- * easy to miss at 5 a.m., so this covers whatever the driver is looking at until they confirm.
- *
- * Driven by the merged (server + outbox) list: an acknowledgement still waiting for signal keeps it
- * hidden, and after a restart too, because the queued ack is on disk.
- *
- * Drawn as an overlay View, not a <Modal>: iOS can't present two modals at once, and the
- * passenger-count dialog may be open when a change arrives through polling.
+ * Watches for dispatcher changes and raises a blocking sheet for the earliest unacknowledged open job.
+ * Driven by the merged (server + outbox) list: a queued acknowledgement keeps it closed, across a
+ * restart too, because the queued ack is on disk. Buzzes once per `id@version`.
  */
 export function ChangeAlert() {
-  const { assignments, acknowledge } = useAssignments();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const { assignments } = useAssignments();
+  const sheet = useSheet();
 
-  const changed = useMemo(
+  const job = useMemo(
     () =>
       assignments
         .filter((a) => a.status !== 'completed' && hasUnacknowledgedChange(a))
-        .sort((a, b) => toEpoch(a.start.time) - toEpoch(b.start.time)),
+        .sort((a, b) => toEpoch(a.start.time) - toEpoch(b.start.time))[0],
     [assignments],
   );
-  const job = changed[0];
-
-  // Buzz once per new dispatcher version, not on every re-render.
-  const lastBuzz = useRef<string | null>(null);
   const key = job ? `${job.id}@${job.version}` : null;
-  useEffect(() => {
-    if (!key || key === lastBuzz.current) return;
-    lastBuzz.current = key;
-    if (Platform.OS !== 'web') Vibration.vibrate([0, 400, 200, 400]);
-  }, [key]);
+  const jobId = job?.id;
 
+  const lastBuzz = useRef<string | null>(null);
+  useEffect(() => {
+    if (!key || !jobId) {
+      sheet.close(SHEET_ID);
+      return;
+    }
+    if (key !== lastBuzz.current) {
+      lastBuzz.current = key;
+      haptics.dispatcherChange();
+    }
+    sheet.open({
+      id: SHEET_ID,
+      priority: CHANGE_SHEET_PRIORITY,
+      blocking: true,
+      accessibilityLabel: 'Dispatch changed your job',
+      render: () => <ChangeSheet key={key} jobId={jobId} onDone={() => sheet.close(SHEET_ID)} />,
+    });
+  }, [key, jobId, sheet]);
+
+  return null;
+}
+
+function ChangeSheet({ jobId, onDone }: { jobId: string; onDone: () => void }) {
+  const { colors } = useTheme();
+  const { assignments, acknowledge } = useAssignments();
+  const job = useAssignment(jobId);
+  const router = useRouter();
+  // Snapshot: after "Got it" the live job has no changes left, and the sheet is still sliding out.
+  // (The sheet is remounted for every job version, so this is always the right diff.)
+  const [changes] = useState(() => job?.changes ?? []);
+  const more = assignments.filter((a) => a.status !== 'completed' && hasUnacknowledgedChange(a)).length;
   if (!job) return null;
 
   const confirm = (open: boolean) => {
+    haptics.acknowledged();
+    recentChanges.remember(job.id, job.version, changes);
     acknowledge(job.id);
+    onDone();
     if (open) router.push(`/assignment/${job.id}`);
   };
 
   return (
-    <View style={[styles.backdrop, { paddingTop: insets.top + space.lg, paddingBottom: insets.bottom + space.lg }]}>
-      <View style={styles.sheet} accessibilityRole="alert" accessibilityViewIsModal>
-        <View style={styles.stripe}>
-          <Text style={styles.stripeText}>⚠  DISPATCH CHANGED YOUR JOB</Text>
-        </View>
-        <ScrollView contentContainerStyle={styles.body}>
-          <Text style={styles.job}>
-            {parseWallClock(job.start.time).time} · {job.client}
-          </Text>
-          {changed.length > 1 ? <Text style={styles.more}>1 of {changed.length} changed jobs</Text> : null}
-
-          {job.changes.map((c) => (
-            <View key={c.field} style={styles.change}>
-              <Text style={styles.label}>{CHANGE_LABEL[c.field] ?? c.field}</Text>
-              <View style={styles.values}>
-                <Text style={styles.from}>{formatChangeValue(c.from)}</Text>
-                <Text style={styles.arrow}>→</Text>
-                <Text style={styles.to}>{formatChangeValue(c.to)}</Text>
-              </View>
-            </View>
-          ))}
-          {job.changes.length === 0 ? <Text style={styles.label}>Details were updated. Check the job.</Text> : null}
-        </ScrollView>
-        <View style={styles.actions}>
-          <Button label="Got it" size="large" onPress={() => confirm(false)} accessibilityHint="Confirms you have seen the change" />
-          <Button label="Got it · open job" variant="secondary" onPress={() => confirm(true)} />
-        </View>
+    <View>
+      <View style={[styles.stripe, { backgroundColor: colors.warn }]}>
+        <Text style={[styles.stripeText, { color: colors.onWarn }]}>⚠ DISPATCH CHANGED YOUR JOB</Text>
+      </View>
+      <Txt variant="title">
+        {parseWallClock(job.start.time).time} · {job.client}
+      </Txt>
+      <Txt color={colors.inkMuted} style={{ marginTop: space[1], marginBottom: space[4] }}>
+        {more > 1 ? `1 of ${more} changed jobs. ` : ''}Confirm you&apos;ve seen this before you continue.
+      </Txt>
+      {changes.length ? (
+        <DiffHighlight changes={changes} startDelay={motion.sheet} />
+      ) : (
+        <Txt color={colors.inkMuted}>Details were updated. Check the job.</Txt>
+      )}
+      <View style={{ gap: space[2] + 2, marginTop: space[5] }}>
+        <Button label="Got it" size="large" onPress={() => confirm(false)} accessibilityHint="Confirms you have seen the change" />
+        <Button label="Got it · open job" variant="secondary" onPress={() => confirm(true)} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+  stripe: {
+    alignSelf: 'flex-start',
+    height: 28,
+    borderRadius: radius.pill,
+    paddingHorizontal: space[3],
     justifyContent: 'center',
-    paddingHorizontal: space.lg,
-    zIndex: 100,
-    elevation: 100,
+    marginBottom: space[3],
   },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    overflow: 'hidden',
-    maxWidth: 560,
-    width: '100%',
-    alignSelf: 'center',
-    maxHeight: '100%',
-    borderWidth: 3,
-    borderColor: colors.warning,
-  },
-  stripe: { backgroundColor: colors.warning, paddingVertical: space.md, paddingHorizontal: space.lg },
-  stripeText: { fontWeight: '900', fontSize: font.body, color: colors.onWarning, letterSpacing: 1 },
-  body: { padding: space.lg, gap: space.md },
-  job: { fontSize: font.title, fontWeight: '800', color: colors.text },
-  more: { fontSize: font.caption, color: colors.textMuted },
-  change: { backgroundColor: '#FFF4C2', borderRadius: radius.sm, padding: space.md },
-  label: { fontSize: font.caption, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 1 },
-  values: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
-  from: { fontSize: font.title, color: colors.textMuted, textDecorationLine: 'line-through' },
-  arrow: { fontSize: font.title, color: colors.text },
-  to: { fontSize: font.time, fontWeight: '900', color: colors.text },
-  actions: { padding: space.lg, paddingTop: 0, gap: space.sm },
+  stripeText: { fontFamily: fonts[800], fontSize: 13, letterSpacing: 0.8 },
 });
