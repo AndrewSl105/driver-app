@@ -35,6 +35,14 @@ export interface Colors {
   success: string;
   scrim: string;
   status: Record<AssignmentStatus, string>;
+  /** Soft grounds: a confirmed thing (success), a report dispatch knows about (warn), a breakdown (danger). */
+  successSoft: string;
+  warnSoft: string;
+  /** Text on warnSoft, if any. */
+  warnInk: string;
+  dangerSoft: string;
+  /** A filled danger area that carries white text in both themes (the reported-breakdown track). */
+  dangerFill: string;
   /** The current job's filled card. */
   heroBg: string;
   heroInk: string;
@@ -83,6 +91,11 @@ const day: Colors = {
   danger: '#c93434',
   success: '#1a8f50',
   scrim: 'rgba(14,22,56,0.45)',
+  successSoft: '#e3f5ea',
+  warnSoft: '#fff3cc',
+  warnInk: '#8a5a00',
+  dangerSoft: '#fbe6e6',
+  dangerFill: '#c93434',
   heroBg: '#0f1f5c',
   ...heroShared,
   status: {
@@ -112,6 +125,11 @@ const night: Colors = {
   danger: '#ff6b6b',
   success: '#3dd68c',
   scrim: 'rgba(0,0,0,0.65)',
+  successSoft: '#10291c',
+  warnSoft: '#2b2306',
+  warnInk: '#ffd27a',
+  dangerSoft: '#2e1416',
+  dangerFill: '#c93434',
   heroBg: '#14204f',
   ...heroShared,
   status: {
@@ -191,6 +209,24 @@ export const motion = {
 
 /** Route border: the bus's displayed position eases toward its target at this rate (per second). */
 export const routeMotion = { ease: 3, colorChange: 240, burst: 600, pulseScale: 2.8, burstScale: 3 } as const;
+
+/** Job screen: check-in, reports and their popup. */
+export const tripMotion = {
+  /** The Check in button stays green this long before the next stop slides in. */
+  checkedHold: 1100,
+  stopSlide: 420,
+  stopSlideOffset: 40,
+  routeFill: 600,
+  drawCheck: 350,
+  undoWindow: 5000,
+  rowFlash: 1000,
+  sendIcon: 700,
+  shake: 400,
+  badgePop: 350,
+  popupVisible: 5200,
+  cancelledNotice: 1600,
+  breakdownBuzzGap: 380,
+} as const;
 
 /** Hero card handover: how long a just-completed hero stays, then how long it takes to fold away. */
 export const handover = { collapse: 600, foldOpen: 450 } as const;

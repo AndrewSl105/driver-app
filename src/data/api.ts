@@ -90,6 +90,20 @@ export const api = {
       token,
     }),
 
+  undoStop: (token: string, id: string, index: number, at: string) =>
+    request<{ assignment: Assignment }>(`/assignments/${encodeURIComponent(id)}/stops/undo`, {
+      method: 'POST',
+      body: { index, at },
+      token,
+    }),
+
+  cancelReport: (token: string, id: string, reportId: string, at: string) =>
+    request<{ assignment: Assignment }>(`/assignments/${encodeURIComponent(id)}/reports/cancel`, {
+      method: 'POST',
+      body: { reportId, at },
+      token,
+    }),
+
   /** `reportId` makes the call idempotent: a retry of a report that already landed is not duplicated. */
   report: (token: string, id: string, body: { reportId: string; code: ReportCode; at: string }) =>
     request<{ assignment: Assignment }>(`/assignments/${encodeURIComponent(id)}/reports`, {

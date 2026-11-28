@@ -40,6 +40,8 @@ export type AssignmentsAction =
   | { type: 'network_failed' }
   | { type: 'sync_failed' }
   | { type: 'enqueued'; op: PendingOp }
+  /** An op withdrawn before it was sent (undo while still queued). */
+  | { type: 'dequeued'; opId: string }
   | { type: 'op_confirmed'; opId: string; assignment: Assignment }
   | { type: 'op_rejected'; opId: string; assignment?: Assignment; message: string }
   | { type: 'notice_dismissed' };
@@ -60,6 +62,8 @@ export function assignmentsReducer(state: AssignmentsState, action: AssignmentsA
       return { ...state, failedSyncs: state.failedSyncs + 1 };
     case 'enqueued':
       return { ...state, outbox: [...state.outbox, action.op] };
+    case 'dequeued':
+      return { ...state, outbox: state.outbox.filter((o) => o.opId !== action.opId) };
     case 'op_confirmed':
       return {
         ...state,
@@ -99,7 +103,8 @@ export function dropFrom(outbox: PendingOp[], opId: string): PendingOp[] {
   if (!rejected) return outbox;
   const idx = outbox.indexOf(rejected);
   return outbox.filter(
-    (o, i) => i < idx || o.assignmentId !== rejected.assignmentId || (i > idx && o.kind === 'report'),
+    (o, i) =>
+      i < idx || o.assignmentId !== rejected.assignmentId || (i > idx && (o.kind === 'report' || o.kind === 'cancel_report')),
   );
 }
 
@@ -136,6 +141,13 @@ function applyOp(a: Assignment, op: PendingOp): Assignment {
     case 'report':
       if (a.reports?.some((r) => r.id === op.opId)) return a;
       return { ...a, reports: [...(a.reports ?? []), { id: op.opId, code: op.code, at: op.at }] };
+    case 'unstop': {
+      if (!a.itinerary[op.index]?.passedAt) return a;
+      const itinerary = a.itinerary.map((s, i) => (i === op.index ? { ...s, passedAt: undefined } : s));
+      return { ...a, itinerary };
+    }
+    case 'cancel_report':
+      return { ...a, reports: (a.reports ?? []).filter((r) => r.id !== op.reportId) };
     default: {
       const never: never = op;
       return never;

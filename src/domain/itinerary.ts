@@ -5,11 +5,17 @@ import { parseWallClock } from './schedule';
  * Itinerary check-in.
  *
  * Stops carry a bare "HH:mm" in the operator's time zone. A stop belongs to the day the job starts,
- * and rolls to the next day when its time is earlier than the stop before it
- * (22:45 → 23:50 → 00:40 means the last stop is after midnight).
+ * and rolls to the next day only when its time jumps back by more than 12 h from the stop before
+ * (22:45 → 23:50 → 00:40 means the last stop is after midnight). A small step back (a pickup listed
+ * a minute before `start.time`, or a dispatcher change that moved `start` but not the stops) is a data
+ * glitch on the same day, not midnight.
  */
 
 const DAY_MS = 86_400_000;
+/** A step back larger than this between consecutive times means the trip crossed midnight. */
+const ROLLOVER_MIN = 12 * 60;
+/** A delay beyond this is a data error (e.g. a wrong day), not a real one: show nothing instead. */
+export const MAX_PLAUSIBLE_DELAY_MIN = 6 * 60;
 /** Within this many minutes of the plan counts as on time. */
 export const ON_TIME_TOLERANCE_MIN = 2;
 
@@ -26,7 +32,7 @@ export function plannedStopTimes(a: Pick<Assignment, 'start' | 'itinerary'>): nu
   let prev = toMinutes(time);
   return a.itinerary.map((s) => {
     const mins = toMinutes(s.time);
-    if (mins < prev) day += 1;
+    if (prev - mins > ROLLOVER_MIN) day += 1;
     prev = mins;
     return midnight + day * DAY_MS + mins * 60_000;
   });
@@ -54,7 +60,8 @@ export function punctuality(deltaMinutes: number): Punctuality {
 export function stopDelayMinutes(a: Pick<Assignment, 'start' | 'itinerary'>, index: number): number | null {
   const passedAt = a.itinerary[index]?.passedAt;
   if (!passedAt) return null;
-  return Math.round((Date.parse(passedAt) - plannedStopTimes(a)[index]) / 60_000);
+  const delta = Math.round((Date.parse(passedAt) - plannedStopTimes(a)[index]) / 60_000);
+  return Math.abs(delta) > MAX_PLAUSIBLE_DELAY_MIN ? null : delta;
 }
 
 /**
@@ -73,7 +80,8 @@ export function scheduleStatus(a: Pick<Assignment, 'start' | 'itinerary'>, nowMs
     const overdue = Math.round((nowMs - planned[next]) / 60_000);
     if (overdue > ON_TIME_TOLERANCE_MIN) delta = Math.max(delta ?? overdue, overdue);
   }
-  return delta === null ? null : punctuality(delta);
+  if (delta === null || Math.abs(delta) > MAX_PLAUSIBLE_DELAY_MIN) return null;
+  return punctuality(delta);
 }
 
 export function formatPunctuality(p: Punctuality): string {

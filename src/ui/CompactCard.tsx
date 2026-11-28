@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { durationMinutes, endDayOffset, formatDuration, formatRelativeStart, parseWallClock } from '../domain/schedule';
+import { formatDurationCompact, splitPlace } from '../domain/place';
 import { hasUnacknowledgedChange } from '../domain/status';
 import type { Assignment } from '../domain/types';
 import { StatusPill, Txt } from './components';
@@ -22,6 +24,14 @@ export function CompactCard({ assignment: a, now, onPress }: { assignment: Assig
   const late = Date.parse(a.start.time) < now && a.status === 'not_started';
   const rel = formatRelativeStart(a.start.time, now);
   const onAccent = scheme === 'day' ? colors.onBrand : colors.onWarn;
+  // Only the place NAME on the list; the gate, bay or terminal is on the job screen.
+  const from = splitPlace(a.start.place).name;
+  const to = splitPlace(a.end.place).name;
+  // The duration never truncates: "1 h 55 min" when it fits, "1h 55m" when the column is tight.
+  const mins = durationMinutes(a);
+  const full = formatDuration(mins);
+  const [midW, setMidW] = useState(0);
+  const duration = midW > 0 && full.length * DURATION_CHAR_PX > midW ? formatDurationCompact(mins) : full;
 
   return (
     <Pressable
@@ -60,13 +70,11 @@ export function CompactCard({ assignment: a, now, onPress }: { assignment: Assig
           <View style={styles.end}>
             <Text style={[styles.time, { color: colors.ink }]}>{start}</Text>
             <Text style={[styles.place, { color: colors.inkMuted }]} numberOfLines={1}>
-              {a.start.place}
+              {from}
             </Text>
           </View>
-          <View style={styles.mid}>
-            <Text style={[styles.duration, { color: colors.inkMuted }]} numberOfLines={1}>
-              {formatDuration(durationMinutes(a))}
-            </Text>
+          <View style={styles.mid} onLayout={(e) => setMidW(e.nativeEvent.layout.width)}>
+            <Text style={[styles.duration, { color: colors.inkMuted }]}>{duration}</Text>
             <View style={[styles.line, { backgroundColor: colors.line }]} />
           </View>
           <View style={[styles.end, { alignItems: 'flex-end' }]}>
@@ -75,7 +83,7 @@ export function CompactCard({ assignment: a, now, onPress }: { assignment: Assig
               {plus > 0 ? <Text style={[styles.plus, { color: colors.accentSky }]}> +{plus}</Text> : null}
             </Text>
             <Text style={[styles.place, { color: colors.inkMuted, textAlign: 'right' }]} numberOfLines={1}>
-              {a.end.place}
+              {to}
             </Text>
           </View>
         </View>
@@ -93,6 +101,9 @@ export function CompactCard({ assignment: a, now, onPress }: { assignment: Assig
   );
 }
 
+/** Rough width of one character of the 12/700 duration label, to decide when to switch to "1h 55m". */
+const DURATION_CHAR_PX = 7;
+
 const styles = StyleSheet.create({
   card: { borderRadius: 22, paddingVertical: 18, paddingHorizontal: space[5] },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] },
@@ -103,7 +114,7 @@ const styles = StyleSheet.create({
   pax: { fontFamily: fonts[700], fontSize: 14 },
   legs: { flexDirection: 'row', alignItems: 'flex-start', gap: space[3], marginTop: space[3] },
   end: { flexShrink: 1, maxWidth: '38%' },
-  mid: { flex: 1, minWidth: 48, paddingTop: 6, alignItems: 'center' },
+  mid: { flex: 1, minWidth: 56, paddingTop: 6, alignItems: 'center' },
   duration: { fontFamily: fonts[700], fontSize: 12, lineHeight: 14, marginBottom: 4 },
   line: { height: 2, alignSelf: 'stretch' },
   time: { fontFamily: fonts[800], fontSize: 28, lineHeight: 32, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },

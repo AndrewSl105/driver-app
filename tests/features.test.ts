@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { canCheckIn, nextStopIndex, plannedStopTimes, scheduleStatus, stopDelayMinutes } from '../src/domain/itinerary';
 import { directionsUrl } from '../src/domain/navigation';
+import { formatPhone } from '../src/domain/phone';
+import { formatDurationCompact, splitPlace } from '../src/domain/place';
 import { completionDelayMinutes, formatClockAt } from '../src/domain/schedule';
 import { advanceBlockedReason } from '../src/domain/status';
 import {
@@ -171,4 +173,74 @@ test('completion delay compares the completed event with the planned drop-off', 
     }),
     3,
   );
+});
+
+// ---------------------------------------------------------------- day rollover and sanity
+
+test('a pickup a little before start.time stays on the same day', () => {
+  const a = job({
+    start: { time: '2026-12-02T15:45:00+01:00', place: 'Plant' },
+    end: { time: '2026-12-02T16:35:00+01:00', place: 'Station' },
+    itinerary: [
+      { time: '15:30', stop: 'Plant', passedAt: '2026-12-02T15:31:00+01:00' },
+      { time: '16:15', stop: 'Market' },
+      { time: '16:35', stop: 'Station' },
+    ],
+  });
+  assert.equal(plannedStopTimes(a)[0], at('2026-12-02T15:30:00+01:00'), 'not tomorrow');
+  assert.equal(stopDelayMinutes(a, 0), 1);
+});
+
+test('an absurd delay is treated as invalid, not shown', () => {
+  const a = job();
+  a.itinerary[0].passedAt = '2026-12-03T01:00:00+01:00'; // ~20 h after 05:20: a wrong day, not a delay
+  assert.equal(stopDelayMinutes(a, 0), null);
+  assert.equal(scheduleStatus(a, at('2026-12-03T01:10:00+01:00')), null);
+});
+
+// ---------------------------------------------------------------- phone
+
+test('phone numbers are grouped for reading', () => {
+  assert.equal(formatPhone('+493012345678'), '+49 30 1234 5678');
+  assert.equal(formatPhone('+4930123456789'), '+49 301 2345 6789');
+  assert.equal(formatPhone('+4915112345678'), '+49 151 1234 5678');
+  assert.equal(formatPhone('0301234'), '0301234', 'not E.164: left alone');
+});
+
+// ---------------------------------------------------------------- undo
+
+test('undo: a queued op is withdrawn; compensating ops undo a check-in or a report', () => {
+  const stop: PendingOp = { opId: 's1', kind: 'stop', assignmentId: 'a', index: 0, at: 'T1' };
+  let s = assignmentsReducer({ ...initialAssignmentsState, hydrated: true }, { type: 'enqueued', op: stop });
+  s = assignmentsReducer(s, { type: 'dequeued', opId: 's1' });
+  assert.deepEqual(s.outbox, []);
+
+  const server = [job()];
+  server[0].itinerary[0].passedAt = 'T1';
+  server[0].reports = [{ id: 'r1', code: 'traffic', at: 'T2' }];
+  const [a] = applyOutbox(server, [
+    { opId: 'u1', kind: 'unstop', assignmentId: 'a', index: 0, at: 'T3' },
+    { opId: 'c1', kind: 'cancel_report', assignmentId: 'a', reportId: 'r1', at: 'T4' },
+  ]);
+  assert.equal(a.itinerary[0].passedAt, undefined);
+  assert.deepEqual(a.reports, []);
+});
+
+test('a rejected status update never swallows a queued report cancellation', () => {
+  const outbox: PendingOp[] = [
+    { opId: 's1', kind: 'status', assignmentId: 'a', from: 'in_progress', to: 'completed', at: 'T1' },
+    { opId: 'c1', kind: 'cancel_report', assignmentId: 'a', reportId: 'r1', at: 'T2' },
+  ];
+  assert.deepEqual(dropFrom(outbox, 's1').map((o) => o.opId), ['c1']);
+});
+
+// ---------------------------------------------------------------- places on the list
+
+test('a place splits into the name a driver recognises and its gate/bay detail', () => {
+  assert.deepEqual(splitPlace('Northfield Plant · Gate 2'), { name: 'Northfield Plant', detail: 'Gate 2' });
+  assert.deepEqual(splitPlace('Airport, Terminal 1, Coach Park C'), { name: 'Airport', detail: 'Terminal 1, Coach Park C' });
+  assert.deepEqual(splitPlace('Hotel Bergblick'), { name: 'Hotel Bergblick', detail: null });
+  assert.equal(formatDurationCompact(115), '1h 55m');
+  assert.equal(formatDurationCompact(50), '50m');
+  assert.equal(formatDurationCompact(120), '2h');
 });

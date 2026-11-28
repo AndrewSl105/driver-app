@@ -169,6 +169,27 @@ export function checkpoints(a: Assignment): Checkpoint[] {
   return [start, ...rest];
 }
 
+// ---------------------------------------------------------------- punctuality
+
+/**
+ * How the trip stands against the plan, for the job screen header: while in progress the delay at
+ * the last stop (or an overdue next one), once completed the drop-off delay. Null when there's
+ * nothing to say yet. Starting the trip counts as leaving the pickup even if its stop wasn't ticked off.
+ */
+export function tripPunctuality(a: Assignment, nowMs: number): Punctuality | null {
+  if (a.status === 'completed') {
+    const d = completionDelayMinutes(a);
+    return d === null ? null : punctuality(d);
+  }
+  if (a.status !== 'in_progress') return null;
+  const startedAt = eventAt(a, 'in_progress');
+  const forSchedule =
+    a.itinerary[0] && !a.itinerary[0].passedAt && startedAt !== undefined
+      ? { ...a, itinerary: a.itinerary.map((s, i) => (i === 0 ? { ...s, passedAt: new Date(startedAt).toISOString() } : s)) }
+      : a;
+  return scheduleStatus(forSchedule, nowMs);
+}
+
 // ---------------------------------------------------------------- progress
 
 export interface RouteProgress {
@@ -234,14 +255,7 @@ export function routeProgress(a: Assignment, nowMs: number): RouteProgress {
       // The last stop with passedAt (at least the pickup).
       let reached = 1;
       for (let i = 2; i <= last; i++) if (cps[i].actualMs !== undefined) reached = i;
-      // Starting the trip means the bus left the pickup, even if its stop wasn't ticked off:
-      // without this, scheduleStatus would keep counting the pickup as overdue.
-      const startedAt = eventAt(a, 'in_progress');
-      const forSchedule =
-        a.itinerary[0] && !a.itinerary[0].passedAt && startedAt !== undefined
-          ? { ...a, itinerary: a.itinerary.map((s, i) => (i === 0 ? { ...s, passedAt: new Date(startedAt).toISOString() } : s)) }
-          : a;
-      const sched = scheduleStatus(forSchedule, nowMs) ?? ({ kind: 'on_time' } as Punctuality);
+      const sched = tripPunctuality(a, nowMs) ?? ({ kind: 'on_time' } as Punctuality);
       if (reached >= last) {
         return { reachedIndex: last, nextIndex: null, boarding: false, targetFraction: 1, punctuality: sched, completed: false };
       }

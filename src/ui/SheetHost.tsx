@@ -35,11 +35,23 @@ export interface SheetSpec {
   accessibilityLabel?: string;
 }
 
+/** Lets custom toast content close itself or keep itself up a little longer (e.g. a "cancelled" note). */
+export interface ToastControl {
+  close: () => void;
+  /** Restart the auto-hide timer with this many ms left. */
+  holdFor: (ms: number) => void;
+}
+
 export interface ToastSpec {
-  text: string;
+  /** Plain toast text (ignored when `render` is given). */
+  text?: string;
   action?: { label: string; onPress: () => void };
   /** Runs when the toast leaves without its action being pressed (timeout, replaced, app backgrounded). */
   onExpire?: () => void;
+  /** A richer "popup" on a surface card (the report popup). Reads live data itself, like a sheet. */
+  render?: (control: ToastControl) => ReactNode;
+  /** Auto-hide after this long (defaults: 2.6 s, or 5 s with an action). */
+  durationMs?: number;
 }
 
 interface OverlayApi {
@@ -63,6 +75,11 @@ export function useToast(): OverlayApi['showToast'] {
 }
 
 const prio = (s: SheetSpec) => s.priority ?? 0;
+
+/** Custom toast content, rendered as its own component so it can use hooks and live data. */
+function ToastContent({ render, control }: { render: (c: ToastControl) => ReactNode; control: ToastControl }) {
+  return <>{render(control)}</>;
+}
 
 export function SheetHost({ children }: { children: ReactNode }) {
   const { colors, scheme } = useTheme();
@@ -207,9 +224,21 @@ export function SheetHost({ children }: { children: ReactNode }) {
       setToast(t);
       toastP.set(0);
       toastP.set(reduced ? withTiming(1, { duration: motion.base, ...functional }) : withSpring(1, { ...sheetSpring, ...functional }));
-      toastTimer.current = setTimeout(() => endToast(true), spec.action ? motion.undoWindow : motion.toast);
+      toastTimer.current = setTimeout(() => endToast(true), spec.durationMs ?? (spec.action ? motion.undoWindow : motion.toast));
     },
     [toastP, reduced, endToast],
+  );
+
+  const toastControl = useMemo<ToastControl>(
+    () => ({
+      close: () => endToast(true),
+      holdFor: (ms: number) => {
+        if (!toastRef.current) return;
+        if (toastTimer.current) clearTimeout(toastTimer.current);
+        toastTimer.current = setTimeout(() => endToast(true), ms);
+      },
+    }),
+    [endToast],
   );
 
   // An app sent to the background may be killed: commit a pending toast now.
@@ -300,7 +329,20 @@ export function SheetHost({ children }: { children: ReactNode }) {
 
         {sheetBody ? (blocking ? sheetBody : <GestureDetector gesture={pan}>{sheetBody}</GestureDetector>) : null}
 
-        {toast ? (
+        {toast?.render ? (
+          <Animated.View
+            key={toast.key}
+            style={[
+              styles.popup,
+              { backgroundColor: colors.surface, bottom: insets.bottom + space[3] },
+              scheme === 'day' ? styles.popupShadowDay : { borderWidth: 1, borderColor: colors.line },
+              toastStyle,
+            ]}
+            accessibilityLiveRegion="polite"
+          >
+            <ToastContent render={toast.render} control={toastControl} />
+          </Animated.View>
+        ) : toast ? (
           <Animated.View
             key={toast.key}
             style={[styles.toast, { backgroundColor: colors.ink, bottom: insets.bottom + space[4] }, toastStyle]}
@@ -359,6 +401,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space[3],
   },
+  popup: { position: 'absolute', left: space[3], right: space[3], borderRadius: radius.lg, padding: space[3] },
+  popupShadowDay: { boxShadow: '0px 18px 40px rgba(14,22,56,0.28)' },
   toastText: { flex: 1, fontFamily: fonts[600], fontSize: 16, lineHeight: 22, paddingVertical: space[3] },
   toastAction: { minHeight: 48, minWidth: 64, justifyContent: 'center', alignItems: 'center', paddingHorizontal: space[2] },
   toastActionText: { fontFamily: fonts[800], fontSize: 16 },

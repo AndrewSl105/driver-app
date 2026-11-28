@@ -27,7 +27,12 @@ interface AssignmentsValue extends AssignmentsState {
   advanceStatus: (id: string, to: AssignmentStatus, extra?: { boarded?: number }) => void;
   acknowledge: (id: string) => void;
   checkInStop: (id: string, index: number) => void;
-  sendReport: (id: string, code: ReportCode) => void;
+  /** Undo a check-in: drops it from the queue if it hasn't gone out, otherwise sends a compensating op. */
+  undoCheckIn: (id: string, index: number) => void;
+  /** Returns the report's id (the op id), so the UI can follow its delivery and undo it. */
+  sendReport: (id: string, code: ReportCode) => string | null;
+  /** Withdraw a report: dropped from the queue if still queued, otherwise "dispatch, ignore it". */
+  cancelReport: (id: string, reportId: string) => void;
   dismissNotice: () => void;
   /** Debug: every non-debug request fails as if the phone had no signal. */
   simulateOffline: boolean;
@@ -64,6 +69,8 @@ export function AssignmentsProvider({ session, onUnauthorized, children }: Props
     stateRef.current = state;
   });
   const flushing = useRef(false);
+  /** The op currently on the wire: it can no longer be withdrawn from the queue, only compensated. */
+  const inFlight = useRef<string | null>(null);
   const confirmedCount = useRef(0);
   const writeChain = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -117,6 +124,7 @@ export function AssignmentsProvider({ session, onUnauthorized, children }: Props
         const op: PendingOp | undefined = stateRef.current.outbox.find((o) => !handled.has(o.opId));
         if (!op) break;
         handled.add(op.opId);
+        inFlight.current = op.opId;
         try {
           const { assignment } = await send(token, op);
           confirmedCount.current += 1;
@@ -132,11 +140,13 @@ export function AssignmentsProvider({ session, onUnauthorized, children }: Props
             message: REJECTION_MESSAGE[body.error ?? ''] ?? 'An update could not be saved. Showing the latest from dispatch.',
           });
         }
+        inFlight.current = null;
         // Give React a chance to commit, so ops enqueued meanwhile become visible in stateRef.
         await new Promise((r) => setTimeout(r, 0));
       }
     } finally {
       flushing.current = false;
+      inFlight.current = null;
     }
   }, [token, handleError]);
 
@@ -217,10 +227,38 @@ export function AssignmentsProvider({ session, onUnauthorized, children }: Props
 
   const sendReport = useCallback(
     (id: string, code: ReportCode) => {
-      if (!assignmentsRef.current.some((a) => a.id === id)) return;
-      enqueue({ opId: newOpId(), kind: 'report', assignmentId: id, code, at: new Date().toISOString() });
+      if (!assignmentsRef.current.some((a) => a.id === id)) return null;
+      const opId = newOpId();
+      enqueue({ opId, kind: 'report', assignmentId: id, code, at: new Date().toISOString() });
+      return opId;
     },
     [enqueue],
+  );
+
+  /** Withdraw a queued op if it hasn't gone out yet; true if it was withdrawn. */
+  const withdraw = useCallback((match: (o: PendingOp) => boolean): boolean => {
+    const queued = stateRef.current.outbox.find((o) => match(o) && o.opId !== inFlight.current);
+    if (!queued) return false;
+    dispatch({ type: 'dequeued', opId: queued.opId });
+    return true;
+  }, []);
+
+  const undoCheckIn = useCallback(
+    (id: string, index: number) => {
+      if (withdraw((o) => o.kind === 'stop' && o.assignmentId === id && o.index === index)) return;
+      const current = assignmentsRef.current.find((a) => a.id === id);
+      if (!current?.itinerary[index]?.passedAt) return;
+      enqueue({ opId: newOpId(), kind: 'unstop', assignmentId: id, index, at: new Date().toISOString() });
+    },
+    [withdraw, enqueue],
+  );
+
+  const cancelReport = useCallback(
+    (id: string, reportId: string) => {
+      if (withdraw((o) => o.kind === 'report' && o.opId === reportId)) return;
+      enqueue({ opId: newOpId(), kind: 'cancel_report', assignmentId: id, reportId, at: new Date().toISOString() });
+    },
+    [withdraw, enqueue],
   );
 
   const [simulateOffline, setSimulateOfflineState] = useState(isSimulatingOffline);
@@ -253,12 +291,27 @@ export function AssignmentsProvider({ session, onUnauthorized, children }: Props
       advanceStatus,
       acknowledge,
       checkInStop,
+      undoCheckIn,
       sendReport,
+      cancelReport,
       dismissNotice,
       simulateOffline,
       setSimulateOffline: toggleOffline,
     }),
-    [state, assignments, refresh, advanceStatus, acknowledge, checkInStop, sendReport, dismissNotice, simulateOffline, toggleOffline],
+    [
+      state,
+      assignments,
+      refresh,
+      advanceStatus,
+      acknowledge,
+      checkInStop,
+      undoCheckIn,
+      sendReport,
+      cancelReport,
+      dismissNotice,
+      simulateOffline,
+      toggleOffline,
+    ],
   );
 
   return <AssignmentsContext.Provider value={value}>{children}</AssignmentsContext.Provider>;
@@ -280,6 +333,10 @@ function send(token: string, op: PendingOp): Promise<{ assignment: Assignment }>
       return api.checkInStop(token, op.assignmentId, op.index, op.at);
     case 'report':
       return api.report(token, op.assignmentId, { reportId: op.opId, code: op.code, at: op.at });
+    case 'unstop':
+      return api.undoStop(token, op.assignmentId, op.index, op.at);
+    case 'cancel_report':
+      return api.cancelReport(token, op.assignmentId, op.reportId, op.at);
     default: {
       const never: never = op;
       return never;

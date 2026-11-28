@@ -36,11 +36,11 @@ phone with Expo Go → the Metro host's LAN IP). Override with `EXPO_PUBLIC_API_
 - **My assignments**: grouped by day (Today / Tomorrow / weekday), ordered by start time. The current job is highlighted, with "starts in 35 min" or "due 10 min ago". Pull to refresh, empty state, sync status line.
 - **Assignment list**: per day, the current job as a filled **hero card**, then the other open jobs as compact cards (each place shown once, under its own time), then a collapsed **✓ Completed (n)** fold. The fold opens in place; its cards show facts, not plan ("50 of 50 on board · on time"). It starts collapsed every day (state kept in memory per day). A job completed in this session stays the hero for 2.6 s with a green lap and "Done · on time", then folds away and the count bumps. When everything today is done, the day says "All of today's jobs are done ✓". Yesterday's completed jobs stay hidden (`groupByDay`, unchanged).
 - **Assignment details**: pickup and drop-off time and place, duration, bus plate and seats, passengers, client, job type, dispatch notes, itinerary, call-dispatch button.
-- **Live status**: one control that always shows the *next* step ("Slide · I'm on the way", …). Reversible steps are a slide; completing the trip is a hold. No single accidental tap changes a status.
+- **Live status**: one control that always shows the *next* step ("Slide · I'm on the way", …). Reversible steps are a slide; completing the trip is a hold bar that appears only after the last stop is checked in. No single accidental tap changes a status.
 - **Dispatcher changes**: the debug button changes the next open job on the server (scenario 1: pickup moved and delayed 15 min; scenario 2: more passengers and a bigger bus). A blocking bottom sheet covers whatever the driver is looking at, buzzes twice, and shows each change as ~~05:20~~ → **05:35**. It stays until the driver taps **Got it**, and status updates on that job are blocked until then. The acknowledgement goes through the offline queue, so it survives a restart even without signal.
-- **Stop check-in**: once the trip is *In progress*, the itinerary becomes a timeline. The current stop pulses and has an inline **Check in** button; each passed stop shows "✓ on time" / "✓ 7 min late", and the header says whether the bus is on schedule. An overdue stop counts as late even before it is checked off.
+- **Stop check-in**: during the trip the job screen's *Now* card shows the next stop with one big **Check in** button; it turns green with a drawn ✓, offers **Undo check-in** for 5 s (even after the next stop has slid in), and the stops list below stays read-only, showing "15:31 ✓" or "16:10 · +25" per stop.
 - **Directions**: **Navigate to pickup** opens a small sheet that opens Google Maps, Apple Maps (iOS) or Waze through https universal links, so it works in Expo Go and falls back to the website when the app isn't installed. Coordinates are used when the job has them.
-- **Dispatch / SOS**: a large **Call dispatch** button plus reports: *Running late*, *Stuck in traffic* and *Passenger issue* are one tap with a 5 s **Undo** toast (the report is sent when the toast expires, is replaced, or the app goes to the background); *Breakdown* is a hold and is sent at once, and the call button then turns yellow. Reports go through the offline queue and show "waiting for signal" or "sent ✓". The same report can't be sent twice within 2 minutes.
+- **Need help?**: three one-tap reports (*Running late*, *Stuck in traffic*, *Passenger issue*) as centred tiles with animated icons, a full-width **slide to report breakdown**, and a quiet **Call dispatch** row with the number formatted. Every report goes out at once through the offline queue and raises a popup that follows delivery (Sending… / Waiting for signal → Delivered · 15:41 → Seen by dispatch ✓, the last one mocked) with a 5 s **Undo** that withdraws the queued op or tells dispatch to ignore it. A sent report turns its tile yellow (dispatch knows, the problem is still open) until its 2-minute cooldown ends; tapping it again only shakes it. After a breakdown, Call dispatch turns yellow and rings until the report is undone.
 - **Offline**: a red *No signal* shade drops under the status bar after **two** failed syncs in a row (or at once when the driver does something while offline), with the queued count. When the queue has gone out it turns green ("Back online · 3 updates sent") and retracts. With the debug switch on, the shade therefore appears after the second sync attempt (up to ~15 s), or immediately on the next tap. The debug panel has a **Simulate offline** switch that makes every request fail as if there were no signal. Debug endpoints bypass it, so dispatch can still change a job while the driver is "offline".
 - **Head count**: **Start trip** opens a counter that defaults to the expected number (one tap in the common case), with large ± buttons. The job then shows "40 of 42 boarded · 2 missing".
 
@@ -133,9 +133,10 @@ times as the big figures, each place once under its time, and small *TRANSFER* /
 badges next to the plate.
 
 **Slide or hold, never a tap.** Reversible status steps use `SlideToConfirm`: released before 85 %
-it springs back and nothing happens. Irreversible or alarming actions (complete trip, breakdown
-report) use `HoldToConfirm`: 1.2 s, draining at 3× when released early; when full it confirms with a haptic and ✓, and the action runs as the finger lifts. Both expose an `activate`
-accessibility action, so screen-reader users confirm with a double-tap.
+it springs back and nothing happens; reporting a breakdown is the same slide on a danger track.
+Completing the trip is a 1.2 s hold bar (draining at 3× when released early; the action runs as the
+finger lifts). All of them expose an `activate` accessibility action, so screen-reader users confirm
+with a double-tap.
 
 **Sheets and toasts.** `SheetHost` (mounted once in `_layout.tsx`) renders every popup as a bottom
 sheet with a spring, scaling the screen behind to 0.94. Blocking sheets (dispatcher change, head
@@ -170,17 +171,43 @@ what this task is graded on, and these are the Expo-recommended way to do them (
 | `expo-haptics` | Haptic feedback; replaces `Vibration`. |
 | `expo-font` + `@expo-google-fonts/onest` | Onest 400–800 with full Cyrillic. |
 | `expo-splash-screen` | Keeps the splash up until fonts and theme are loaded (no fallback-font or wrong-theme flash). |
+| `@expo/vector-icons` | The phone, wrench, map-marker and other glyphs (Expo's own icon set; installed explicitly so imports resolve). |
 | `react-native-svg` | Draws the hero's route border, checkpoints and bus (SVG is the only way to stroke a partial rounded-rect path). |
 | `expo-system-ui` | Needed on Android for `userInterfaceStyle: automatic` (Auto theme follows the system) and sets the root background per theme. |
 
 No UI kit, bottom-sheet or animation library beyond these: the sheet host, toast, slide and hold are
 built here on Reanimated and Gesture Handler.
 
+## Job screen hierarchy
+
+While a trip is in progress the job screen has three zones and **one** primary action:
+
+1. **Now**: the next stop (time in 44 px, name, "in 4 min" / "Due 3 min ago"), a mini route, and
+   the only filled brand element on screen, **Check in**. It is the only outlined card. After the last
+   stop the button becomes the *Hold to complete trip* bar, so completing never competes with checking in.
+2. **Stops**: read-only. Planned time, node, name and what actually happened. No buttons here: the
+   action lives only in *Now*.
+3. **Need help?**: a recessed panel (surface-2) with reports, the breakdown slider and the call row.
+   It is clearly secondary: no brand fill, and the call row is quiet until a breakdown makes it urgent.
+
+Each fact appears once. The status is stated only in the header ("Trip in progress · 56 on board")
+with one punctuality chip; there is no pill or step bar on this screen. Zones are told apart by their
+surface (outlined, white, recessed), not by extra borders. Colour carries meaning: yellow = dispatch
+knows and the problem is still open; green = done; red = late or broken down.
+
+Two data fixes came with it: stop times only roll over to the next day when they jump back more than
+12 h (a pickup listed a minute before `start.time` was being planned for *tomorrow*, showing
+"1182 min early"), and any delay over 6 h is treated as a data error and not shown.
+
 ## Hero card & route border
 
-The hero card shows the **next point**, not the whole job: its time in the largest type on screen,
-its place once, then "Then {following point} · time" and one chip ("in 13 min", "10 min late",
-"leaves 15:30", "Done · on time").
+The hero card shows the **next point**, not the whole job, stacked the way a driver reads the road:
+a small context label ("Pickup", "Next stop"), the **stop name** at 30 px (wraps, never truncated),
+the gate or bay on its own 18 px line, then the **time** at 44 px with one chip on the same row ("in
+13 min", "10 min late", "leaves 15:30", "Done · on time"). A footer says what comes after. A relative
+time over 12 h for a job underway is treated as a data error and the chip is hidden. Compact cards
+show only place names (the gate or bay lives on the job screen), and their duration never truncates:
+it switches to "1h 55m" when the column is tight.
 
 Its border is the trip as **one lap** (`src/domain/routeProgress.ts`, pure and unit-tested). The
 departure leg takes the first 22 %, the pickup sits there, the stops are spaced by their planned
@@ -207,7 +234,8 @@ src/
   domain/          pure TS: types, status machine, schedule/time, itinerary, navigation, reports, login validation
   state/           AuthContext, AssignmentsContext (sync engine), assignmentsReducer (pure)
   data/            api client (typed errors), storage, config
-  ui/              theme + tokens, components, SheetHost (sheets, toasts), SlideToConfirm, HoldToConfirm,
+  ui/              theme + tokens, components, SheetHost (sheets, toasts, popups), SlideToConfirm,
+                   NowCard, StopsList, DispatchPanel (ReportTile, BreakdownSlide, CallRow, ReportPopup), icons/,
                    ChangeAlert, BoardingDialog, DiffHighlight, OfflineShade, ItineraryTimeline, DispatchPanel, haptics
 tests/             unit tests for domain + reducer
 ```

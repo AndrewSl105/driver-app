@@ -132,4 +132,20 @@ export type PendingOp =
       assignmentId: string;
       code: ReportCode;
       at: string;
+    }
+  | {
+      /** Undo a check-in that already reached the server. */
+      opId: string;
+      kind: 'unstop';
+      assignmentId: string;
+      index: number;
+      at: string;
+    }
+  | {
+      /** Withdraw a report that already reached the server ("dispatch, ignore that"). */
+      opId: string;
+      kind: 'cancel_report';
+      assignmentId: string;
+      reportId: string;
+      at: string;
     };

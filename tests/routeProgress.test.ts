@@ -7,6 +7,7 @@ import {
   PICKUP_FRACTION,
   pointAt,
   routeProgress,
+  tripPunctuality,
   WAIT_BEFORE,
 } from '../src/domain/routeProgress';
 import type { Assignment } from '../src/domain/types';
@@ -162,4 +163,13 @@ test('completed: whole lap, punctuality from the completion time', () => {
   assert.equal(p.targetFraction, 1);
   assert.equal(p.nextIndex, null);
   assert.deepEqual(p.punctuality, { kind: 'late', minutes: 3 });
+});
+
+test('header punctuality: nothing before the trip, schedule while in progress, drop-off delay once done', () => {
+  assert.equal(tripPunctuality(job({ status: 'on_the_way' }), at('15:00')), null);
+  const running = job({ status: 'in_progress', statusHistory: [{ status: 'in_progress', at: T('15:31') }] });
+  assert.deepEqual(tripPunctuality(running, at('15:40')), { kind: 'on_time' }, 'left the pickup 1 min after plan');
+  assert.deepEqual(tripPunctuality(running, at('15:52')), { kind: 'late', minutes: 7 });
+  const done = job({ status: 'completed', statusHistory: [{ status: 'completed', at: T('16:28') }] });
+  assert.deepEqual(tripPunctuality(done, at('16:30')), { kind: 'late', minutes: 8 });
 });

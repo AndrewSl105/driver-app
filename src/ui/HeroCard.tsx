@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatPunctuality } from '../domain/itinerary';
 import { checkpoints, routeProgress, type Checkpoint, type RouteProgress } from '../domain/routeProgress';
 import { formatClockAt, formatDuration, parseWallClock } from '../domain/schedule';
+import { splitPlace } from '../domain/place';
 import { hasUnacknowledgedChange } from '../domain/status';
 import type { Assignment, AssignmentStatus } from '../domain/types';
 import { PulseRing } from './components';
@@ -21,28 +22,36 @@ const NOW_LABEL: Record<AssignmentStatus, string> = {
 
 type ChipTone = 'sky' | 'late' | 'done';
 
+/** A relative time beyond this for a job underway today is the day-rollover bug, not a real time. */
+const ABSURD_MIN = 12 * 60;
+
 interface HeroContent {
   key: string;
   time: string;
-  place: string;
+  /** The stop name: the largest text, a driver recognises it on the road. */
+  name: string;
+  /** Gate, bay or terminal, on its own line (null when the place has none). */
+  detail: string | null;
   then: { lead: string; bold?: string; tail?: string };
-  chip: { text: string; tone: ChipTone };
+  /** Null when there's nothing sane to say (see ABSURD_MIN). */
+  chip: { text: string; tone: ChipTone } | null;
 }
 
 /** What the hero shows: the NEXT point, not the whole job. Each place appears once. */
 export function heroContent(a: Assignment, cps: Checkpoint[], p: RouteProgress, nowMs: number): HeroContent {
   const last = cps.length - 1;
   const offset = parseWallClock(a.start.time).offsetMinutes;
-  const late = p.punctuality.kind === 'late';
-  const lateText = late ? formatPunctuality(p.punctuality) : null;
+  const lateMin = p.punctuality.kind === 'late' ? p.punctuality.minutes : 0;
+  const lateText = lateMin > 0 && lateMin <= ABSURD_MIN ? formatPunctuality(p.punctuality) : null;
 
   if (p.completed) {
     const done = [...(a.statusHistory ?? [])].reverse().find((e) => e.status === 'completed');
     const onBoard = a.boarded !== undefined ? `${a.boarded} of ${a.passengers}` : `${a.passengers}`;
+    const place = splitPlace(a.end.place);
     return {
       key: 'Dropped off',
       time: done ? formatClockAt(done.at, offset) : cps[last].time,
-      place: a.end.place,
+      ...place,
       then: { lead: '', bold: onBoard, tail: ' on board' },
       chip: { text: lateText ? `Done · ${lateText}` : 'Done · on time', tone: 'done' },
     };
@@ -53,21 +62,19 @@ export function heroContent(a: Assignment, cps: Checkpoint[], p: RouteProgress, 
   const cp = cps[focus];
   const key =
     a.status === 'arrived_at_pickup' ? 'Boarding now' : focus === 1 ? 'Pickup' : focus === last ? 'Drop-off' : 'Next stop';
-  const place = focus === 1 ? a.start.place : focus === last ? a.end.place : cp.label;
+  const place = splitPlace(focus === 1 ? a.start.place : focus === last ? a.end.place : cp.label);
 
   const after = cps[focus + 1];
-  const then = after
-    ? { lead: 'Then ', bold: focus + 1 === last ? 'drop-off' : after.label, tail: ` · ${after.time}` }
-    : { lead: 'Last stop of the trip' };
+  const afterName = after ? splitPlace(focus + 1 === last ? a.end.place : after.label).name : null;
+  const then = after && afterName ? { lead: 'Then ', bold: afterName, tail: ` · ${after.time}` } : { lead: 'Last stop of the trip' };
 
+  const mins = Math.round((cp.plannedMs - nowMs) / 60_000);
   let chip: HeroContent['chip'];
-  if (lateText) chip = { text: lateText, tone: 'late' };
+  if (Math.abs(mins) > ABSURD_MIN) chip = null;
+  else if (lateText) chip = { text: lateText, tone: 'late' };
   else if (p.boarding) chip = { text: `leaves ${cp.time}`, tone: 'sky' };
-  else {
-    const mins = Math.round((cp.plannedMs - nowMs) / 60_000);
-    chip = { text: mins <= 0 ? 'due now' : `in ${formatDuration(mins)}`, tone: 'sky' };
-  }
-  return { key, time: cp.time, place, then, chip };
+  else chip = { text: mins <= 0 ? 'due now' : `in ${formatDuration(mins)}`, tone: 'sky' };
+  return { key, time: cp.time, ...place, then, chip };
 }
 
 /**
@@ -92,11 +99,11 @@ export function HeroCard({
   const progress = useMemo(() => routeProgress(a, now), [a, now]);
   const c = heroContent(a, cps, progress, now);
   const changed = hasUnacknowledgedChange(a);
-  const chip = chipColors(colors, c.chip.tone);
+  const chip = c.chip ? chipColors(colors, c.chip.tone) : null;
 
   const a11y =
     `${a.status === 'not_started' ? 'Next job' : 'Current job'}. ${NOW_LABEL[a.status]}. ` +
-    `${c.key} ${c.time} at ${c.place}, ${c.chip.text}.` +
+    `${c.key} ${c.time} at ${c.name}${c.detail ? `, ${c.detail}` : ''}${c.chip ? `, ${c.chip.text}` : ''}.` +
     (c.then.bold ? ` Then ${c.then.bold}${c.then.tail ?? ''}.` : '');
 
   return (
@@ -120,12 +127,19 @@ export function HeroCard({
         </View>
 
         <View style={styles.focus}>
-          <Text style={[styles.time, { color: colors.heroInk }]}>{c.time}</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.key, { color: colors.heroMuted }]}>{c.key}</Text>
-            <Text style={[styles.place, { color: colors.heroInk }]} numberOfLines={2}>
-              {c.place}
-            </Text>
+          <Text style={[styles.key, { color: colors.heroMuted }]}>{c.key}</Text>
+          {/* Never truncated: wraps (balanced on Android) instead. */}
+          <Text style={[styles.name, { color: colors.heroInk }]} textBreakStrategy="balanced">
+            {c.name}
+          </Text>
+          {c.detail ? <Text style={[styles.detail, { color: colors.heroMuted }]}>{c.detail}</Text> : null}
+          <View style={styles.timeRow}>
+            <Text style={[styles.time, { color: colors.heroInk }]}>{c.time}</Text>
+            {c.chip && chip ? (
+              <View style={[styles.chip, { backgroundColor: chip.bg }]}>
+                <Text style={[styles.chipText, { color: chip.fg }]}>{c.chip.text}</Text>
+              </View>
+            ) : null}
           </View>
         </View>
 
@@ -135,9 +149,6 @@ export function HeroCard({
             {c.then.bold ? <Text style={{ color: colors.heroInk, fontFamily: fonts[700] }}>{c.then.bold}</Text> : null}
             {c.then.tail ?? ''}
           </Text>
-          <View style={[styles.chip, { backgroundColor: chip.bg }]}>
-            <Text style={[styles.chipText, { color: chip.fg }]}>{c.chip.text}</Text>
-          </View>
         </View>
 
         {size ? (
@@ -166,10 +177,12 @@ const styles = StyleSheet.create({
   nowText: { fontFamily: fonts[800], fontSize: 13, lineHeight: 16, letterSpacing: 0.8, textTransform: 'uppercase', flexShrink: 1 },
   plate: { borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
   plateText: { fontFamily: fonts[800], fontSize: 14, letterSpacing: 0.4, fontVariant: ['tabular-nums'] },
-  focus: { flexDirection: 'row', alignItems: 'flex-end', gap: space[4], marginTop: space[4] },
-  time: { fontFamily: fonts[800], fontSize: 52, lineHeight: 54, letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
+  focus: { marginTop: space[4] },
   key: { fontFamily: fonts[700], fontSize: 13, lineHeight: 16, letterSpacing: 0.6, textTransform: 'uppercase' },
-  place: { fontFamily: fonts[700], fontSize: 18, lineHeight: 23, marginTop: 2 },
+  name: { fontFamily: fonts[800], fontSize: 30, lineHeight: 34, letterSpacing: -0.4, marginTop: space[1] },
+  detail: { fontFamily: fonts[700], fontSize: 18, lineHeight: 23, marginTop: 2 },
+  timeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3], marginTop: space[2] },
+  time: { fontFamily: fonts[800], fontSize: 44, lineHeight: 48, letterSpacing: -1.2, fontVariant: ['tabular-nums'] },
   foot: {
     flexDirection: 'row',
     alignItems: 'center',

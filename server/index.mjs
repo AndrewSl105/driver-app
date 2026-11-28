@@ -117,19 +117,28 @@ function simulateDispatcherChange(db, driverId) {
   const record = (field, from, to) => changes.push({ field, from: String(from), to: String(to) });
 
   if (scenario === 0) {
-    // Pickup moved and delayed by 15 minutes.
-    // A deterministic rotation (Bay 4 → 7 → 2, Gate 1 → 2 → 3) that never grows the string.
-    const finalPlace = movePickup(target.start.place);
-    record('start.place', target.start.place, finalPlace);
-    target.start.place = finalPlace;
-
     const ms = 15 * 60_000;
-    const newStart = shiftIso(target.start.time, ms);
-    record('start.time', target.start.time, newStart);
-    target.start.time = newStart;
-    target.end.time = shiftIso(target.end.time, ms);
-    // Stops already checked off keep their planned time: the delay applies to what's still ahead.
-    target.itinerary = target.itinerary.map((s) => (s.passedAt ? s : { ...s, time: shiftHhmm(s.time, 15) }));
+    const pickupDone = target.status === 'arrived_at_pickup' || target.status === 'in_progress';
+    if (!pickupDone) {
+      // Pickup moved and delayed by 15 minutes. start, end and every stop move together, so the
+      // pickup stop never ends up earlier than start.time.
+      // A deterministic rotation (Bay 4 → 7 → 2, Gate 1 → 2 → 3) that never grows the string.
+      const finalPlace = movePickup(target.start.place);
+      record('start.place', target.start.place, finalPlace);
+      target.start.place = finalPlace;
+      const newStart = shiftIso(target.start.time, ms);
+      record('start.time', target.start.time, newStart);
+      target.start.time = newStart;
+      target.end.time = shiftIso(target.end.time, ms);
+      target.itinerary = target.itinerary.map((s) => ({ ...s, time: shiftHhmm(s.time, 15) }));
+    } else {
+      // The pickup has already happened, so dispatch can only move what's ahead: the remaining
+      // stops and the drop-off, 15 minutes later. Stops already passed keep their planned time.
+      const newEnd = shiftIso(target.end.time, ms);
+      record('end.time', target.end.time, newEnd);
+      target.end.time = newEnd;
+      target.itinerary = target.itinerary.map((s, i) => (i === 0 || s.passedAt ? s : { ...s, time: shiftHhmm(s.time, 15) }));
+    }
   } else {
     // More passengers and a bigger bus.
     const passengers = target.passengers + 6;
@@ -221,7 +230,7 @@ async function handle(req, res) {
     return changed ? json(res, 200, { assignment: changed }) : json(res, 404, { error: 'no_open_assignment' });
   }
 
-  const match = /^\/assignments\/([^/]+)\/(status|ack|stops|reports)$/.exec(path);
+  const match = /^\/assignments\/([^/]+)\/(status|ack|stops|reports|stops\/undo|reports\/cancel)$/.exec(path);
   if (match && method === 'POST') {
     const [, id, action] = match;
     const a = db.assignments.find((x) => x.id === id && x.driverId === driverId);
@@ -263,6 +272,28 @@ async function handle(req, res) {
         if (a.status !== 'in_progress' || index !== next) return json(res, 409, { error: 'invalid_stop', assignment: a });
         stop.passedAt = body.at ?? nowIso(offsetOf(a.start.time));
         saveDb(db);
+        return json(res, 200, { assignment: a });
+      }
+
+      case 'stops/undo': {
+        // Only the most recent check-in can be undone; undoing one that isn't set is a no-op (retry-safe).
+        const index = Number(body.index);
+        const stop = a.itinerary[index];
+        if (!stop) return json(res, 409, { error: 'invalid_stop', assignment: a });
+        if (!stop.passedAt) return json(res, 200, { assignment: a });
+        if (a.itinerary.slice(index + 1).some((s) => s.passedAt)) return json(res, 409, { error: 'invalid_stop', assignment: a });
+        delete stop.passedAt;
+        saveDb(db);
+        return json(res, 200, { assignment: a });
+      }
+
+      case 'reports/cancel': {
+        const before = (a.reports ?? []).length;
+        a.reports = (a.reports ?? []).filter((r) => r.id !== body.reportId);
+        if (a.reports.length !== before) {
+          console.log(`  ↺ report ${body.reportId} withdrawn by ${driverId} on ${a.id}`);
+          saveDb(db);
+        }
         return json(res, 200, { assignment: a });
       }
 
