@@ -1,0 +1,376 @@
+{
+  "_comment": "Seed data. On reset the server shifts every date so that anchorDate becomes 'today' in the operator's UTC offset. Run with --no-rebase to keep the dates as written. Coordinates are made-up points in Berlin, used by the 'Directions' buttons.",
+  "anchorDate": "2026-12-02",
+  "operatorUtcOffset": "+01:00",
+  "users": [
+    {
+      "driverId": "drv-014",
+      "email": "driver@49x.test",
+      "phone": "+4915112345678",
+      "password": "shuttle123"
+    },
+    {
+      "driverId": "drv-020",
+      "email": "other@49x.test",
+      "phone": "+4915100000020",
+      "password": "shuttle123"
+    }
+  ],
+  "drivers": [
+    {
+      "id": "drv-014",
+      "name": "Test Driver"
+    },
+    {
+      "id": "drv-020",
+      "name": "Other Driver"
+    }
+  ],
+  "dispatch": {
+    "name": "Dispatch desk",
+    "phone": "+4930123456789"
+  },
+  "assignments": [
+    {
+      "id": "asg-1042",
+      "driverId": "drv-014",
+      "type": "shuttle",
+      "client": "Northfield Manufacturing",
+      "bus": {
+        "plate": "ABC-123",
+        "seats": 49
+      },
+      "start": {
+        "time": "2026-12-02T05:20:00+01:00",
+        "place": "Central Bus Station, Bay 4",
+        "location": {
+          "lat": 52.5076,
+          "lng": 13.2797
+        }
+      },
+      "end": {
+        "time": "2026-12-02T06:10:00+01:00",
+        "place": "Northfield Plant, Gate 2",
+        "location": {
+          "lat": 52.5379,
+          "lng": 13.2662
+        }
+      },
+      "passengers": 42,
+      "itinerary": [
+        {
+          "time": "05:20",
+          "stop": "Central Bus Station",
+          "location": {
+            "lat": 52.5076,
+            "lng": 13.2797
+          }
+        },
+        {
+          "time": "05:35",
+          "stop": "Market Square",
+          "location": {
+            "lat": 52.517,
+            "lng": 13.3889
+          }
+        },
+        {
+          "time": "06:10",
+          "stop": "Northfield Plant",
+          "location": {
+            "lat": 52.5379,
+            "lng": 13.2662
+          }
+        }
+      ],
+      "status": "not_started",
+      "updatedAt": "2026-12-01T18:00:00+01:00",
+      "version": 1,
+      "acknowledgedVersion": 1,
+      "changes": []
+    },
+    {
+      "id": "asg-1043",
+      "driverId": "drv-014",
+      "type": "shuttle",
+      "client": "Northfield Manufacturing",
+      "bus": {
+        "plate": "ABC-123",
+        "seats": 49
+      },
+      "start": {
+        "time": "2026-12-02T14:30:00+01:00",
+        "place": "Northfield Plant, Gate 2",
+        "location": {
+          "lat": 52.5379,
+          "lng": 13.2662
+        }
+      },
+      "end": {
+        "time": "2026-12-02T15:20:00+01:00",
+        "place": "Central Bus Station, Bay 4",
+        "location": {
+          "lat": 52.5076,
+          "lng": 13.2797
+        }
+      },
+      "passengers": 38,
+      "itinerary": [
+        {
+          "time": "14:30",
+          "stop": "Northfield Plant",
+          "location": {
+            "lat": 52.5379,
+            "lng": 13.2662
+          }
+        },
+        {
+          "time": "15:00",
+          "stop": "Market Square",
+          "location": {
+            "lat": 52.517,
+            "lng": 13.3889
+          }
+        },
+        {
+          "time": "15:20",
+          "stop": "Central Bus Station",
+          "location": {
+            "lat": 52.5076,
+            "lng": 13.2797
+          }
+        }
+      ],
+      "status": "not_started",
+      "updatedAt": "2026-12-01T18:00:00+01:00",
+      "version": 1,
+      "acknowledgedVersion": 1,
+      "changes": []
+    },
+    {
+      "id": "asg-1051",
+      "driverId": "drv-014",
+      "type": "transfer",
+      "client": "Alpine Discovery Tours",
+      "bus": {
+        "plate": "KLM-472",
+        "seats": 57
+      },
+      "start": {
+        "time": "2026-12-02T22:45:00+01:00",
+        "place": "Airport, Terminal 1, Coach Park C",
+        "location": {
+          "lat": 52.3667,
+          "lng": 13.5033
+        }
+      },
+      "end": {
+        "time": "2026-12-03T00:40:00+01:00",
+        "place": "Hotel Bergblick, Main Entrance",
+        "location": {
+          "lat": 52.2791,
+          "lng": 13.6252
+        }
+      },
+      "passengers": 51,
+      "itinerary": [
+        {
+          "time": "22:45",
+          "stop": "Airport, Terminal 1",
+          "location": {
+            "lat": 52.3667,
+            "lng": 13.5033
+          }
+        },
+        {
+          "time": "23:50",
+          "stop": "Rest stop Lindenau",
+          "location": {
+            "lat": 52.2462,
+            "lng": 13.6574
+          }
+        },
+        {
+          "time": "00:40",
+          "stop": "Hotel Bergblick",
+          "location": {
+            "lat": 52.2791,
+            "lng": 13.6252
+          }
+        }
+      ],
+      "status": "not_started",
+      "updatedAt": "2026-12-01T18:00:00+01:00",
+      "version": 1,
+      "acknowledgedVersion": 1,
+      "changes": [],
+      "notes": "Tour leader: Ms. Keller. Group arrives on flight LH 2417, may be delayed."
+    },
+    {
+      "id": "asg-1058",
+      "driverId": "drv-014",
+      "type": "shuttle",
+      "client": "Riverside Logistics",
+      "bus": {
+        "plate": "ABC-123",
+        "seats": 49
+      },
+      "start": {
+        "time": "2026-12-03T00:15:00+01:00",
+        "place": "Riverside Depot, Gate A",
+        "location": {
+          "lat": 52.497,
+          "lng": 13.452
+        }
+      },
+      "end": {
+        "time": "2026-12-03T00:55:00+01:00",
+        "place": "Central Bus Station, Bay 2",
+        "location": {
+          "lat": 52.5076,
+          "lng": 13.2797
+        }
+      },
+      "passengers": 18,
+      "itinerary": [
+        {
+          "time": "00:15",
+          "stop": "Riverside Depot",
+          "location": {
+            "lat": 52.497,
+            "lng": 13.452
+          }
+        },
+        {
+          "time": "00:55",
+          "stop": "Central Bus Station",
+          "location": {
+            "lat": 52.5076,
+            "lng": 13.2797
+          }
+        }
+      ],
+      "status": "not_started",
+      "updatedAt": "2026-12-01T18:00:00+01:00",
+      "version": 1,
+      "acknowledgedVersion": 1,
+      "changes": []
+    },
+    {
+      "id": "asg-1065",
+      "driverId": "drv-014",
+      "type": "transfer",
+      "client": "Alpine Discovery Tours",
+      "bus": {
+        "plate": "KLM-472",
+        "seats": 57
+      },
+      "start": {
+        "time": "2026-12-04T09:00:00+01:00",
+        "place": "Hotel Bergblick, Main Entrance",
+        "location": {
+          "lat": 52.2791,
+          "lng": 13.6252
+        }
+      },
+      "end": {
+        "time": "2026-12-04T17:30:00+01:00",
+        "place": "Hotel Bergblick, Main Entrance",
+        "location": {
+          "lat": 52.2791,
+          "lng": 13.6252
+        }
+      },
+      "passengers": 51,
+      "itinerary": [
+        {
+          "time": "09:00",
+          "stop": "Hotel Bergblick",
+          "location": {
+            "lat": 52.2791,
+            "lng": 13.6252
+          }
+        },
+        {
+          "time": "10:30",
+          "stop": "Old Town Visitor Centre",
+          "location": {
+            "lat": 52.5163,
+            "lng": 13.404
+          }
+        },
+        {
+          "time": "14:00",
+          "stop": "Lake Promenade",
+          "location": {
+            "lat": 52.437,
+            "lng": 13.18
+          }
+        },
+        {
+          "time": "17:30",
+          "stop": "Hotel Bergblick",
+          "location": {
+            "lat": 52.2791,
+            "lng": 13.6252
+          }
+        }
+      ],
+      "status": "not_started",
+      "updatedAt": "2026-12-01T18:00:00+01:00",
+      "version": 1,
+      "acknowledgedVersion": 1,
+      "changes": []
+    },
+    {
+      "id": "asg-2001",
+      "driverId": "drv-020",
+      "type": "shuttle",
+      "client": "Northfield Manufacturing",
+      "bus": {
+        "plate": "XYZ-900",
+        "seats": 49
+      },
+      "start": {
+        "time": "2026-12-02T05:30:00+01:00",
+        "place": "Central Bus Station, Bay 5",
+        "location": {
+          "lat": 52.5076,
+          "lng": 13.2797
+        }
+      },
+      "end": {
+        "time": "2026-12-02T06:20:00+01:00",
+        "place": "Northfield Plant, Gate 1",
+        "location": {
+          "lat": 52.5379,
+          "lng": 13.2662
+        }
+      },
+      "passengers": 40,
+      "itinerary": [
+        {
+          "time": "05:30",
+          "stop": "Central Bus Station",
+          "location": {
+            "lat": 52.5076,
+            "lng": 13.2797
+          }
+        },
+        {
+          "time": "06:20",
+          "stop": "Northfield Plant",
+          "location": {
+            "lat": 52.5379,
+            "lng": 13.2662
+          }
+        }
+      ],
+      "status": "not_started",
+      "updatedAt": "2026-12-01T18:00:00+01:00",
+      "version": 1,
+      "acknowledgedVersion": 1,
+      "changes": []
+    }
+  ]
+}

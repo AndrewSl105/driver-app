@@ -1,0 +1,134 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { canCheckIn, nextStopIndex, plannedStopTimes, scheduleStatus, stopDelayMinutes } from '../src/domain/itinerary';
+import { directionsUrl } from '../src/domain/navigation';
+import { formatClockAt } from '../src/domain/schedule';
+import { advanceBlockedReason } from '../src/domain/status';
+import { applyOutbox, dropFrom } from '../src/state/assignmentsReducer';
+import type { Assignment, PendingOp } from '../src/domain/types';
+
+function job(extra: Partial<Assignment> = {}): Assignment {
+  return {
+    id: 'a',
+    driverId: 'drv-014',
+    type: 'shuttle',
+    client: 'Client',
+    bus: { plate: 'ABC-123', seats: 49 },
+    start: { time: '2026-12-02T05:20:00+01:00', place: 'Central Bus Station, Bay 4' },
+    end: { time: '2026-12-02T06:10:00+01:00', place: 'Northfield Plant' },
+    passengers: 42,
+    itinerary: [
+      { time: '05:20', stop: 'Central Bus Station' },
+      { time: '05:35', stop: 'Market Square' },
+      { time: '06:10', stop: 'Northfield Plant' },
+    ],
+    status: 'in_progress',
+    updatedAt: '2026-12-02T05:00:00+01:00',
+    version: 1,
+    acknowledgedVersion: 1,
+    changes: [],
+    ...extra,
+  };
+}
+
+const at = (iso: string) => Date.parse(iso);
+
+// ---------------------------------------------------------------- itinerary
+
+test('planned stop times use the job offset and roll over midnight', () => {
+  const night = job({
+    start: { time: '2026-12-02T22:45:00+01:00', place: 'Airport' },
+    end: { time: '2026-12-03T00:40:00+01:00', place: 'Hotel' },
+    itinerary: [
+      { time: '22:45', stop: 'Airport' },
+      { time: '23:50', stop: 'Rest stop' },
+      { time: '00:40', stop: 'Hotel' },
+    ],
+  });
+  assert.deepEqual(plannedStopTimes(night), [
+    at('2026-12-02T22:45:00+01:00'),
+    at('2026-12-02T23:50:00+01:00'),
+    at('2026-12-03T00:40:00+01:00'),
+  ]);
+});
+
+test('stops are checked in order and only while in progress', () => {
+  const a = job();
+  assert.equal(nextStopIndex(a), 0);
+  assert.ok(canCheckIn(a, 0));
+  assert.ok(!canCheckIn(a, 1), 'no skipping');
+  assert.ok(!canCheckIn({ ...a, status: 'arrived_at_pickup' }, 0), 'not before the trip starts');
+});
+
+test('delay at a passed stop and overall punctuality', () => {
+  const a = job();
+  a.itinerary[0].passedAt = '2026-12-02T05:21:00+01:00';
+  a.itinerary[1].passedAt = '2026-12-02T05:42:00+01:00';
+  assert.equal(stopDelayMinutes(a, 0), 1);
+  assert.equal(stopDelayMinutes(a, 1), 7);
+  assert.equal(stopDelayMinutes(a, 2), null);
+  assert.deepEqual(scheduleStatus(a, at('2026-12-02T05:50:00+01:00')), { kind: 'late', minutes: 7 });
+});
+
+test('an overdue next stop counts as late even before checking in', () => {
+  const a = job();
+  a.itinerary[0].passedAt = '2026-12-02T05:20:00+01:00';
+  assert.deepEqual(scheduleStatus(a, at('2026-12-02T05:30:00+01:00')), { kind: 'on_time' });
+  assert.deepEqual(scheduleStatus(a, at('2026-12-02T05:47:00+01:00')), { kind: 'late', minutes: 12 });
+  assert.equal(scheduleStatus(job(), at('2026-12-02T05:21:00+01:00')), null, 'nothing to say yet');
+});
+
+test('check-in times are shown in the job time zone', () => {
+  assert.equal(formatClockAt('2026-12-02T04:42:00Z', 60), '05:42');
+});
+
+// ---------------------------------------------------------------- outbox
+
+test('applyOutbox applies stop check-ins, reports and the boarded count', () => {
+  const server = [job({ status: 'arrived_at_pickup' })];
+  const outbox: PendingOp[] = [
+    { opId: 'o1', kind: 'status', assignmentId: 'a', from: 'arrived_at_pickup', to: 'in_progress', at: 'T1', boarded: 40 },
+    { opId: 'o2', kind: 'stop', assignmentId: 'a', index: 0, at: 'T2' },
+    { opId: 'o3', kind: 'report', assignmentId: 'a', code: 'traffic', at: 'T3' },
+  ];
+  const [a] = applyOutbox(server, outbox);
+  assert.equal(a.status, 'in_progress');
+  assert.equal(a.boarded, 40);
+  assert.equal(a.itinerary[0].passedAt, 'T2');
+  assert.equal(a.itinerary[1].passedAt, undefined);
+  assert.deepEqual(a.reports, [{ id: 'o3', code: 'traffic', at: 'T3' }]);
+  assert.equal(server[0].itinerary[0].passedAt, undefined, 'server state is not mutated');
+});
+
+test('a report the server already has is not shown twice', () => {
+  const server = [job({ reports: [{ id: 'o3', code: 'traffic', at: 'T3' }] })];
+  const [a] = applyOutbox(server, [{ opId: 'o3', kind: 'report', assignmentId: 'a', code: 'traffic', at: 'T3' }]);
+  assert.equal(a.reports?.length, 1);
+});
+
+test('a rejected status update drops later ops for the job, but never a report', () => {
+  const outbox: PendingOp[] = [
+    { opId: 's1', kind: 'status', assignmentId: 'a', from: 'arrived_at_pickup', to: 'in_progress', at: 'T1' },
+    { opId: 'c1', kind: 'stop', assignmentId: 'a', index: 0, at: 'T2' },
+    { opId: 'r1', kind: 'report', assignmentId: 'a', code: 'breakdown', at: 'T3' },
+    { opId: 'x1', kind: 'stop', assignmentId: 'b', index: 0, at: 'T4' },
+  ];
+  assert.deepEqual(
+    dropFrom(outbox, 's1').map((o) => o.opId),
+    ['r1', 'x1'],
+  );
+});
+
+test('a dispatcher change blocks starting the trip from the head-count dialog too', () => {
+  const a = job({ status: 'arrived_at_pickup', version: 2, acknowledgedVersion: 1 });
+  assert.equal(advanceBlockedReason(a, [a]), 'needs_ack');
+});
+
+// ---------------------------------------------------------------- navigation
+
+test('directions prefer coordinates over the address', () => {
+  const loc = { lat: 52.5, lng: 13.4 };
+  assert.equal(directionsUrl('waze', 'Bay 4', loc), 'https://waze.com/ul?ll=52.5,13.4&navigate=yes');
+  assert.match(directionsUrl('google', 'Bay 4', loc), /destination=52\.5,13\.4/);
+  assert.match(directionsUrl('apple', 'Bay 4, Berlin'), /daddr=Bay%204%2C%20Berlin/);
+});

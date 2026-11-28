@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# mock server runtime state
+server/data/
+.test-build/

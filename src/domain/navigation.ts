@@ -1,0 +1,27 @@
+import type { GeoPoint } from './types';
+
+export type MapsApp = 'google' | 'apple' | 'waze';
+
+export const MAPS_APP_LABEL: Record<MapsApp, string> = {
+  google: 'Google Maps',
+  apple: 'Apple Maps',
+  waze: 'Waze',
+};
+
+/**
+ * Turn-by-turn directions to a place. Universal https links only: they open the app when it is
+ * installed and the website otherwise, and need no URL-scheme allowlist (which Expo Go can't add).
+ * Coordinates win over the address text, which is often ambiguous ("Gate 2").
+ */
+export function directionsUrl(app: MapsApp, place: string, location?: GeoPoint): string {
+  const ll = location ? `${location.lat},${location.lng}` : null;
+  const q = encodeURIComponent(place);
+  switch (app) {
+    case 'google':
+      return `https://www.google.com/maps/dir/?api=1&destination=${ll ?? q}&travelmode=driving`;
+    case 'apple':
+      return `https://maps.apple.com/?daddr=${ll ?? q}&dirflg=d`;
+    case 'waze':
+      return ll ? `https://waze.com/ul?ll=${ll}&navigate=yes` : `https://waze.com/ul?q=${q}&navigate=yes`;
+  }
+}
