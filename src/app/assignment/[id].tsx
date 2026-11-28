@@ -21,6 +21,7 @@ import {
   Txt,
   useNow,
 } from '../../ui/components';
+import { completedFold } from '../../ui/completedFold';
 import { DiffHighlight } from '../../ui/DiffHighlight';
 import { DispatchPanel } from '../../ui/DispatchPanel';
 import { HoldToConfirm } from '../../ui/HoldToConfirm';
@@ -159,7 +160,11 @@ export default function AssignmentDetailsScreen() {
                 <HoldToConfirm
                   title="Complete trip"
                   consequence="Hold to confirm. This can't be undone."
-                  onConfirm={() => advanceStatus(a.id, 'completed')}
+                  onConfirm={() => {
+                    // The list shows it as a card for a moment, then folds it into "Completed".
+                    completedFold.markCompleted(a.id);
+                    advanceStatus(a.id, 'completed');
+                  }}
                 />
               </Card>
               {dispatch}

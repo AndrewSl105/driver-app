@@ -132,3 +132,10 @@ export function findCurrentJob(assignments: readonly Assignment[]): Assignment |
 export function formatClockAt(iso: string, offsetMinutes: number): string {
   return new Date(toEpoch(iso) + offsetMinutes * 60_000).toISOString().slice(11, 16);
 }
+
+/** Minutes between the planned drop-off and the moment the driver completed the job (+ = late). */
+export function completionDelayMinutes(a: Pick<Assignment, 'end' | 'statusHistory'>): number | null {
+  const done = [...(a.statusHistory ?? [])].reverse().find((e) => e.status === 'completed');
+  if (!done) return null;
+  return Math.round((toEpoch(done.at) - toEpoch(a.end.time)) / 60_000);
+}

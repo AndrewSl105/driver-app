@@ -158,6 +158,8 @@ export const motion = {
   /** Hazard lights: on for half of this, off for the other half. */
   hazardBlink: 800,
   roadFade: 300,
+  /** A just-completed card stays this long on the list before folding into the "Completed" row. */
+  completedLinger: 2600,
 } as const;
 
 /** "Bus on the border": speeds in px/s and px/s². */

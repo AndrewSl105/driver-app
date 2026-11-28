@@ -19,6 +19,9 @@ import { NoticeToasts } from '../ui/NoticeToasts';
 import { OfflineShadeProvider } from '../ui/OfflineShade';
 import { SheetHost } from '../ui/SheetHost';
 import { ThemeProvider, useTheme } from '../ui/theme';
+import { installPointerCaptureGuard } from '../ui/webPointerCapture';
+
+installPointerCaptureGuard();
 
 // Keep the splash up until the fonts, the stored theme and the stored session are read,
 // so a Night user never sees a Day frame and nothing renders in a fallback font.

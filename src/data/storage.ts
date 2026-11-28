@@ -12,6 +12,7 @@ const keys = {
   // and a driver who logs out with unsynced updates gets them back on the next login.
   assignments: (driverId: string) => `driver-app/${SCHEMA}/${driverId}/assignments`,
   theme: `driver-app/${SCHEMA}/theme`,
+  completedExpanded: (driverId: string) => `driver-app/${SCHEMA}/${driverId}/completed-expanded`,
 };
 
 type ThemePreference = 'auto' | 'day' | 'night';
@@ -45,4 +46,11 @@ export const storage = {
     return v === 'auto' || v === 'day' || v === 'night' ? v : null;
   },
   saveTheme: (p: ThemePreference) => AsyncStorage.setItem(keys.theme, JSON.stringify(p)),
+
+  /** The day (YYYY-MM-DD) on which the driver last expanded the completed jobs, or null. */
+  loadCompletedExpandedDay: (driverId: string) => readJson<string>(keys.completedExpanded(driverId)),
+  saveCompletedExpandedDay: (driverId: string, day: string | null) =>
+    day
+      ? AsyncStorage.setItem(keys.completedExpanded(driverId), JSON.stringify(day))
+      : AsyncStorage.removeItem(keys.completedExpanded(driverId)),
 };

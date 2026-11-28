@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { canCheckIn, nextStopIndex, plannedStopTimes, scheduleStatus, stopDelayMinutes } from '../src/domain/itinerary';
 import { directionsUrl } from '../src/domain/navigation';
-import { formatClockAt } from '../src/domain/schedule';
+import { completionDelayMinutes, formatClockAt } from '../src/domain/schedule';
 import { advanceBlockedReason } from '../src/domain/status';
 import {
   applyOutbox,
@@ -154,4 +154,21 @@ test('the offline shade waits for two failed syncs, unless an action is stuck', 
   let t = assignmentsReducer({ ...initialAssignmentsState, hydrated: true }, { type: 'network_failed' });
   t = assignmentsReducer(t, { type: 'enqueued', op: { opId: 'o', kind: 'stop', assignmentId: 'a', index: 0, at: 'T' } });
   assert.equal(shouldShowOfflineShade(t), true, 'a tap while offline shows it at once');
+});
+
+// ---------------------------------------------------------------- completed jobs
+
+test('completion delay compares the completed event with the planned drop-off', () => {
+  const end = '2026-12-02T06:10:00+01:00';
+  assert.equal(completionDelayMinutes({ end: { time: end, place: 'B' }, statusHistory: [] }), null);
+  assert.equal(
+    completionDelayMinutes({
+      end: { time: end, place: 'B' },
+      statusHistory: [
+        { status: 'in_progress', at: '2026-12-02T04:20:00Z' },
+        { status: 'completed', at: '2026-12-02T05:13:00Z' },
+      ],
+    }),
+    3,
+  );
 });

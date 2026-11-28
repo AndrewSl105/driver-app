@@ -1,11 +1,12 @@
-import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Switch, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../data/api';
 import { DEBUG_TOOLS } from '../data/config';
 import {
+  dateKeyAt,
   durationMinutes,
   endDayOffset,
   findCurrentJob,
@@ -20,6 +21,9 @@ import type { Assignment } from '../domain/types';
 import { useAssignments } from '../state/AssignmentsContext';
 import { useAuth } from '../state/AuthContext';
 import { BusRoad } from '../ui/BusRoad';
+import { AllDone, CompletedCard, CompletedRow, Folding } from '../ui/CompletedJobs';
+import { completedFold, useCompletedFold, useLingeringIds } from '../ui/completedFold';
+import { storage } from '../data/storage';
 import { Button, EmptyState, Entrance, panelStyle, ScreenHeader, StatusPill, Txt, useNow } from '../ui/components';
 import {
   cardChrome,
@@ -53,8 +57,57 @@ export default function AssignmentsScreen() {
   const router = useRouter();
   const now = useNow();
 
-  const sections = useMemo(() => groupByDay(assignments, now), [assignments, now]);
+  const days = useMemo(() => groupByDay(assignments, now), [assignments, now]);
   const current = useMemo(() => findCurrentJob(assignments), [assignments]);
+
+  // ---- completed jobs fold into one row per day; expanding is remembered until the end of the day
+  const driverId = session?.driver.id;
+  const todayKey =
+    days.find((d) => d.title === 'Today')?.dateKey ??
+    (assignments[0] ? dateKeyAt(now, parseWallClock(assignments[0].start.time).offsetMinutes) : null);
+  const [expandedDay, setExpandedDay] = useState<string | null>(null);
+  useEffect(() => {
+    if (!driverId) return;
+    storage.loadCompletedExpandedDay(driverId).then(setExpandedDay);
+  }, [driverId]);
+  const expanded = !!todayKey && expandedDay === todayKey;
+  const toggleCompleted = () => {
+    const next = expanded ? null : todayKey;
+    setExpandedDay(next);
+    if (driverId) storage.saveCompletedExpandedDay(driverId, next).catch(() => {});
+  };
+
+  // A just-completed card stays a moment once the list is on screen, then folds into the row.
+  const foldVersion = useCompletedFold();
+  const lingering = useLingeringIds();
+  useFocusEffect(
+    useCallback(() => {
+      if (!lingering) return;
+      const t = setTimeout(() => completedFold.startFolding(lingering.split(',')), motion.completedLinger);
+      return () => clearTimeout(t);
+    }, [lingering]),
+  );
+
+  const sections = useMemo(() => {
+    void foldVersion; // the fold phases live outside React state
+    return days.map((d) => {
+      const open: ListItem[] = [];
+      const done: Assignment[] = [];
+      for (const a of d.data) {
+        if (a.status !== 'completed') open.push({ kind: 'job', a });
+        else if (completedFold.phase(a.id)) open.push({ kind: 'job', a, folding: completedFold.phase(a.id) === 'folding' });
+        else done.push(a);
+      }
+      const items: ListItem[] = [];
+      if (open.length === 0 && done.length > 0 && d.title === 'Today') items.push({ kind: 'all-done', key: `${d.dateKey}-all-done` });
+      items.push(...open);
+      if (done.length) {
+        items.push({ kind: 'done-row', key: `${d.dateKey}-done`, count: done.length });
+        if (expanded) items.push(...done.map((a) => ({ kind: 'done-job' as const, a })));
+      }
+      return { ...d, data: items };
+    });
+  }, [days, expanded, foldVersion]);
 
   // Cards rise in on the FIRST load only; refreshes and polling never re-animate them.
   const [entrance, setEntrance] = useState(true);
@@ -66,7 +119,7 @@ export default function AssignmentsScreen() {
   }, [hasData]);
   const order = useMemo(() => {
     const m = new Map<string, number>();
-    sections.flatMap((s) => s.data).forEach((a, i) => m.set(a.id, i));
+    sections.flatMap((s) => s.data).forEach((item, i) => m.set(itemKey(item), i));
     return m;
   }, [sections]);
 
@@ -80,7 +133,7 @@ export default function AssignmentsScreen() {
       <View style={panelStyle(colors.bg)}>
         <SectionList
           sections={sections}
-          keyExtractor={(a) => a.id}
+          keyExtractor={itemKey}
           stickySectionHeadersEnabled={false}
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}
           refreshControl={<RefreshControl refreshing={loading && hydrated} onRefresh={refresh} tintColor={colors.inkMuted} />}
@@ -97,13 +150,23 @@ export default function AssignmentsScreen() {
             </View>
           )}
           renderItem={({ item }) => (
-            <Entrance index={order.get(item.id) ?? 0} enabled={entrance}>
-              <AssignmentCard
-                assignment={item}
-                isCurrent={item.id === current?.id}
-                now={now}
-                onPress={() => router.push(`/assignment/${item.id}`)}
-              />
+            <Entrance index={order.get(itemKey(item)) ?? 0} enabled={entrance}>
+              {item.kind === 'job' ? (
+                <Folding id={item.a.id} folding={!!item.folding}>
+                  <AssignmentCard
+                    assignment={item.a}
+                    isCurrent={item.a.id === current?.id}
+                    now={now}
+                    onPress={() => router.push(`/assignment/${item.a.id}`)}
+                  />
+                </Folding>
+              ) : item.kind === 'done-row' ? (
+                <CompletedRow count={item.count} expanded={expanded} onToggle={toggleCompleted} />
+              ) : item.kind === 'done-job' ? (
+                <CompletedCard assignment={item.a} onPress={() => router.push(`/assignment/${item.a.id}`)} />
+              ) : (
+                <AllDone />
+              )}
             </Entrance>
           )}
           ItemSeparatorComponent={() => <View style={{ height: space[3] }} />}
@@ -135,6 +198,14 @@ export default function AssignmentsScreen() {
     </View>
   );
 }
+
+type ListItem =
+  | { kind: 'job'; a: Assignment; folding?: boolean }
+  | { kind: 'done-job'; a: Assignment }
+  | { kind: 'done-row'; key: string; count: number }
+  | { kind: 'all-done'; key: string };
+
+const itemKey = (item: ListItem) => ('a' in item ? item.a.id : item.key);
 
 function SyncLine({
   offline,
@@ -225,7 +296,6 @@ function AssignmentCard({
             { backgroundColor: colors.surface },
             cardChrome(colors, scheme),
             isCurrent && !road && { borderWidth: 2.5, borderColor: colors.brand },
-            done && { opacity: 0.55 },
           ]}
         >
           <View style={styles.tabs}>
