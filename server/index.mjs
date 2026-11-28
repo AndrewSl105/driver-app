@@ -117,8 +117,15 @@ function simulateDispatcherChange(db, driverId) {
 
   if (scenario === 0) {
     // Pickup moved and delayed by 15 minutes.
-    const newPlace = target.start.place.replace(/Bay \d+/, 'Bay 7');
-    const finalPlace = newPlace === target.start.place ? `${target.start.place} (north side)` : newPlace;
+    // Bay N -> Bay 7; otherwise flip between the north and south side (never stack suffixes).
+    const place = target.start.place;
+    const side = / \((north|south) side\)$/;
+    const base = place.replace(side, '');
+    const finalPlace = /Bay \d+/.test(place) && !/Bay 7/.test(place)
+      ? place.replace(/Bay \d+/, 'Bay 7')
+      : place.endsWith('(north side)')
+        ? `${base} (south side)`
+        : `${base} (north side)`;
     record('start.place', target.start.place, finalPlace);
     target.start.place = finalPlace;
 

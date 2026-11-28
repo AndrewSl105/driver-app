@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  FadeInUp,
-  FadeOutUp,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { useAssignments } from '../state/AssignmentsContext';
@@ -66,6 +66,23 @@ function Shade({ phase, pending }: { phase: Exclude<Phase, { kind: 'hidden' }>; 
   const success = colors.success;
   const bg = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.get(), [0, 1], [danger, success]) }));
 
+  // Drop in from under the status bar; once green, retract just before the provider hides it.
+  // (Shared values, not `entering`/`exiting` layout animations, which misbehave on web.)
+  const shown = useSharedValue(0);
+  useEffect(() => {
+    shown.set(withTiming(1, { duration: motion.sheet, easing: easing.out }));
+  }, [shown]);
+  useEffect(() => {
+    if (!ok) return;
+    shown.set(
+      withSequence(
+        withTiming(1, { duration: 0 }),
+        withDelay(motion.backOnline - motion.sheetOut, withTiming(0, { duration: motion.sheetOut, easing: easing.in })),
+      ),
+    );
+  }, [ok, shown]);
+  const drop = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: -24 * (1 - shown.get()) }] }));
+
   const title = ok ? 'Back online' : 'No signal';
   const body = ok
     ? phase.sent > 0
@@ -75,9 +92,7 @@ function Shade({ phase, pending }: { phase: Exclude<Phase, { kind: 'hidden' }>; 
 
   return (
     <Animated.View
-      entering={FadeInUp.duration(motion.sheet).easing(easing.out)}
-      exiting={FadeOutUp.duration(motion.sheetOut).easing(easing.in)}
-      style={[styles.shade, bg]}
+      style={[styles.shade, bg, drop]}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
       accessibilityLabel={`${title}. ${body}`}

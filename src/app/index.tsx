@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Switch, Text, View } from 'react-native';
-import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../data/api';
 import { DEBUG_TOOLS } from '../data/config';
@@ -19,7 +19,8 @@ import { hasUnacknowledgedChange } from '../domain/status';
 import type { Assignment } from '../domain/types';
 import { useAssignments } from '../state/AssignmentsContext';
 import { useAuth } from '../state/AuthContext';
-import { Button, EmptyState, panelStyle, ScreenHeader, StatusPill, Txt, useNow } from '../ui/components';
+import { BusRoad } from '../ui/BusRoad';
+import { Button, EmptyState, Entrance, panelStyle, ScreenHeader, StatusPill, Txt, useNow } from '../ui/components';
 import {
   cardChrome,
   easing,
@@ -38,7 +39,6 @@ export default function AssignmentsScreen() {
   const { session, logout } = useAuth();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const reduced = useReducedMotion();
   const {
     assignments,
     hydrated,
@@ -97,23 +97,14 @@ export default function AssignmentsScreen() {
             </View>
           )}
           renderItem={({ item }) => (
-            <Animated.View
-              entering={
-                entrance && !reduced
-                  ? FadeInDown.delay((order.get(item.id) ?? 0) * motion.stagger)
-                      .duration(motion.sheet)
-                      .easing(easing.out)
-                      .withInitialValues({ opacity: 0, transform: [{ translateY: 24 }] })
-                  : undefined
-              }
-            >
+            <Entrance index={order.get(item.id) ?? 0} enabled={entrance}>
               <AssignmentCard
                 assignment={item}
                 isCurrent={item.id === current?.id}
                 now={now}
                 onPress={() => router.push(`/assignment/${item.id}`)}
               />
-            </Animated.View>
+            </Entrance>
           )}
           ItemSeparatorComponent={() => <View style={{ height: space[3] }} />}
           ListEmptyComponent={
@@ -207,11 +198,16 @@ function AssignmentCard({
   const plusDays = endDayOffset(a);
   const changed = hasUnacknowledgedChange(a);
   const done = a.status === 'completed';
-  const late = Date.parse(a.start.time) < now;
   const [startName, ...startRest] = a.start.place.split(', ');
   const [endName] = a.end.place.split(', ');
   const meta = [startRest.join(', '), `${a.passengers} passengers`].filter(Boolean).join(' · ');
   const timeStyle = isCurrent ? styles.timeCurrent : typeScale.time;
+  // The route line uses the in-progress colour: the brand by day, a lighter blue that reads on Night cards.
+  const route = colors.status.in_progress;
+  // The current job's border becomes a road with a bus on it (it replaces the outline).
+  const road = isCurrent && !done;
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const eta = currentEta(a, now, startRest.join(', ') || startName);
 
   return (
     <Pressable
@@ -221,66 +217,89 @@ function AssignmentCard({
       accessibilityRole="button"
       accessibilityLabel={`${changed ? 'Changed by dispatch. ' : ''}${start} to ${end}, ${a.client}, from ${a.start.place}`}
     >
-      <Animated.View
-        style={[
-          styles.card,
-          { backgroundColor: colors.surface },
-          cardChrome(colors, scheme),
-          isCurrent && { borderWidth: 2.5, borderColor: colors.brand },
-          done && { opacity: 0.55 },
-          pressStyle,
-        ]}
-      >
-        <View style={styles.tabs}>
-          <CardTab
-            label={changed ? 'CHANGED' : a.bus.plate}
-            bg={changed ? colors.warn : colors.brand}
-            fg={changed ? colors.onWarn : colors.onBrand}
-            first
-          />
-          {a.type === 'transfer' ? <CardTab label="TRANSFER" bg={colors.accentSky} fg={onAccent(colors, scheme)} /> : null}
-        </View>
-
-        <View style={styles.ends}>
-          <Txt color={colors.inkMuted} style={styles.endText} numberOfLines={1}>
-            {startName}
-          </Txt>
-          <Txt color={colors.inkMuted} style={[styles.endText, { textAlign: 'right' }]} numberOfLines={1}>
-            {endName}
-          </Txt>
-        </View>
-
-        <View style={styles.route}>
-          <Text style={[timeStyle, { color: colors.ink }]}>{start}</Text>
-          <View style={styles.track}>
-            <View style={[styles.trackLine, { backgroundColor: colors.brand }]} />
-            <View style={[styles.nodeA, { borderColor: colors.brand, backgroundColor: colors.surface }]} />
-            <Text style={[styles.duration, { color: colors.brand }]} numberOfLines={1}>
-              {formatDuration(durationMinutes(a))}
-            </Text>
-            <View style={[styles.nodeB, { backgroundColor: colors.brand }]} />
+      <Animated.View style={pressStyle}>
+        <View
+          onLayout={road ? (e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }) : undefined}
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface },
+            cardChrome(colors, scheme),
+            isCurrent && !road && { borderWidth: 2.5, borderColor: colors.brand },
+            done && { opacity: 0.55 },
+          ]}
+        >
+          <View style={styles.tabs}>
+            <CardTab
+              label={changed ? 'CHANGED' : a.bus.plate}
+              bg={changed ? colors.warn : colors.brand}
+              fg={changed ? colors.onWarn : colors.onBrand}
+              first
+            />
+            {a.type === 'transfer' ? <CardTab label="TRANSFER" bg={colors.accentSky} fg={onAccent(colors, scheme)} /> : null}
           </View>
-          <Text style={[timeStyle, { color: colors.ink }]}>
-            {end}
-            {plusDays > 0 ? <Text style={[styles.plus, { color: colors.accentSky }]}> +{plusDays}</Text> : null}
-          </Text>
-        </View>
 
-        <Txt color={colors.inkMuted} style={styles.meta} numberOfLines={1}>
-          {meta}
-        </Txt>
-
-        <View style={styles.bottom}>
-          <StatusPill status={a.status} />
-          {isCurrent && a.status === 'not_started' ? (
-            <Txt variant="bodyLg" color={late ? colors.danger : colors.ink} style={{ fontFamily: fonts[700] }}>
-              {late ? `due ${formatRelativeStart(a.start.time, now)}` : formatRelativeStart(a.start.time, now)}
+          <View style={styles.ends}>
+            <Txt color={colors.inkMuted} style={styles.endText} numberOfLines={1}>
+              {startName}
             </Txt>
-          ) : null}
+            <Txt color={colors.inkMuted} style={[styles.endText, { textAlign: 'right' }]} numberOfLines={1}>
+              {endName}
+            </Txt>
+          </View>
+
+          <View style={styles.route}>
+            <Text style={[timeStyle, { color: colors.ink }]}>{start}</Text>
+            <View style={styles.track}>
+              <View style={[styles.trackLine, { backgroundColor: route }]} />
+              <View style={[styles.nodeA, { borderColor: route, backgroundColor: colors.surface }]} />
+              <Text style={[styles.duration, { color: route }]} numberOfLines={1}>
+                {formatDuration(durationMinutes(a))}
+              </Text>
+              <View style={[styles.nodeB, { backgroundColor: route }]} />
+            </View>
+            <Text style={[timeStyle, { color: colors.ink }]}>
+              {end}
+              {plusDays > 0 ? <Text style={[styles.plus, { color: colors.accentSky }]}> +{plusDays}</Text> : null}
+            </Text>
+          </View>
+
+          <Txt color={colors.inkMuted} style={styles.meta} numberOfLines={1}>
+            {meta}
+          </Txt>
+
+          <View style={styles.bottom}>
+            <StatusPill status={a.status} />
+            {isCurrent && eta ? (
+              <Txt variant="bodyLg" color={eta.late ? colors.danger : colors.ink} style={styles.eta} numberOfLines={1}>
+                {eta.text}
+              </Txt>
+            ) : null}
+          </View>
         </View>
+        {road && size ? <BusRoad status={a.status} width={size.w} height={size.h} /> : null}
       </Animated.View>
     </Pressable>
   );
+}
+
+/** What the current card says next to its status, step by step. */
+function currentEta(a: Assignment, now: number, pickupSpot: string): { text: string; late: boolean } | null {
+  const rel = (iso: string) => formatRelativeStart(iso, now);
+  const startLate = Date.parse(a.start.time) < now;
+  switch (a.status) {
+    case 'not_started':
+      return { text: startLate ? `due ${rel(a.start.time)}` : rel(a.start.time), late: startLate };
+    case 'on_the_way':
+      return { text: startLate ? `Pickup due ${rel(a.start.time)}` : `Pickup ${rel(a.start.time)}`, late: startLate };
+    case 'arrived_at_pickup':
+      return { text: `At ${pickupSpot}`, late: false };
+    case 'in_progress': {
+      const endLate = Date.parse(a.end.time) < now;
+      return { text: endLate ? `Drop-off due ${rel(a.end.time)}` : `Drop-off ${rel(a.end.time)}`, late: endLate };
+    }
+    default:
+      return null;
+  }
 }
 
 const TAB_H = 30;
@@ -453,6 +472,7 @@ const styles = StyleSheet.create({
   },
   plus: { fontFamily: fonts[800], fontSize: 13 },
   meta: { marginTop: space[1] + 2, fontFamily: fonts[500] },
+  eta: { fontFamily: fonts[700], flexShrink: 1, textAlign: 'right' },
   bottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3], marginTop: space[3] + 2 },
   footer: { marginTop: 40, gap: space[3] },
   themeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] },

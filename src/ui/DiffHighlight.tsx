@@ -78,8 +78,11 @@ function DiffRow({ change, delay, play }: { change: AssignmentChange; delay: num
       <Animated.View pointerEvents="none" style={[styles.ring, { borderColor: colors.warn }, ringStyle]} />
       <Text style={[styles.label, { color: colors.inkMuted }]}>{label}</Text>
       <View style={styles.values}>
-        <View>
-          <Text style={[styles.from, { color: colors.inkMuted }]}>{from}</Text>
+        {/* One line, trimmed: a long address must not push the row wider than the sheet. */}
+        <View style={styles.fromWrap}>
+          <Text style={[styles.from, { color: colors.inkMuted }]} numberOfLines={1} ellipsizeMode="tail">
+            {from}
+          </Text>
           <Animated.View style={[styles.strike, { backgroundColor: colors.danger }, strikeStyle]} />
         </View>
         <Animated.Text style={[styles.arrow, { color: colors.inkMuted }, arrowStyle]}>→</Animated.Text>
@@ -94,6 +97,7 @@ const styles = StyleSheet.create({
   ring: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.md, borderWidth: 2 },
   label: { fontFamily: fonts[700], fontSize: 13, lineHeight: 16, letterSpacing: 0.6, textTransform: 'uppercase' },
   values: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: space[2] + 2, marginTop: space[1] },
+  fromWrap: { flexShrink: 1, maxWidth: '100%' },
   from: { fontFamily: fonts[600], fontSize: 20, lineHeight: 26, fontVariant: ['tabular-nums'] },
   strike: { position: 'absolute', left: -2, right: -2, top: '52%', height: 2.5, transformOrigin: 'left' },
   arrow: { fontFamily: fonts[600], fontSize: 20, lineHeight: 26 },

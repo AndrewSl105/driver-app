@@ -318,7 +318,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
                 accessibilityRole="button"
                 style={styles.toastAction}
               >
-                <Text style={[styles.toastActionText, { color: scheme === 'day' ? palettes.night.accentSky : colors.brand }]}>
+                <Text style={[styles.toastActionText, { color: scheme === 'day' ? palettes.night.accentSky : palettes.day.brand }]}>
                   {toast.action.label}
                 </Text>
               </Pressable>

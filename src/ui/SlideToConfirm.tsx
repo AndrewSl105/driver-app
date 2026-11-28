@@ -80,7 +80,10 @@ export function SlideToConfirm({
     x.set(withTiming(max.get(), { duration: motion.base, easing: easing.out, ...functional }));
     ok.set(withTiming(1, { duration: motion.base, ...functional }));
     haptics.slideConfirmed();
-    onConfirm();
+    // After the gesture handler has finished with this pointer: the confirm usually re-renders the
+    // parent (status change, a sheet opening), and on web Gesture Handler still releases pointer
+    // capture on the element after this callback returns.
+    setTimeout(onConfirm, 0);
     timer.current = setTimeout(() => {
       setDone(false);
       x.set(0);
@@ -139,7 +142,8 @@ export function SlideToConfirm({
     },
   };
 
-  if (blockedReason) {
+  // While the confirmed label shows, stay mounted even if the parent already reports a block.
+  if (blockedReason && !done) {
     return (
       <View style={[styles.track, styles.blocked, { backgroundColor: colors.surface2 }]} {...a11y}>
         <Text style={[styles.blockedText, { color: colors.inkMuted }]}>{blockedReason}</Text>
@@ -162,7 +166,7 @@ export function SlideToConfirm({
       </View>
       <GestureDetector gesture={pan}>
         <Animated.View style={[styles.thumb, thumbStyle]}>
-          <Text style={[styles.thumbIcon, { color: done ? success : colors.onBrand }]}>{done ? '✓' : '→'}</Text>
+          <Text pointerEvents="none" style={[styles.thumbIcon, { color: done ? success : colors.onBrand }]}>{done ? '✓' : '→'}</Text>
         </Animated.View>
       </GestureDetector>
     </View>

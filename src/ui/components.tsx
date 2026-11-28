@@ -190,6 +190,26 @@ export function EmptyState({ title, body }: { title: string; body?: string }) {
   );
 }
 
+// ---------------------------------------------------------------- entrance
+
+/**
+ * Rise 24 px and fade in after `index` × 70 ms. Plain shared values rather than a Reanimated
+ * `entering` layout animation: inside a virtualized list on web those can leave cells stuck at their
+ * initial values and mis-measured. Items mounted while `enabled` is false appear as they are.
+ */
+export function Entrance({ index, enabled, children }: { index: number; enabled: boolean; children: ReactNode }) {
+  const reduced = useReducedMotion();
+  const run = enabled && !reduced;
+  const [startHidden] = useState(run);
+  const p = useSharedValue(startHidden ? 0 : 1);
+  useEffect(() => {
+    if (!startHidden) return;
+    p.set(withDelay(index * motion.stagger, withTiming(1, { duration: motion.sheet, easing: easing.out })));
+  }, [startHidden, index, p]);
+  const style = useAnimatedStyle(() => ({ opacity: p.get(), transform: [{ translateY: 24 * (1 - p.get()) }] }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
 // ---------------------------------------------------------------- live pulse
 
 /** A ring that grows and fades on a loop. Not rendered at all under reduced motion. */

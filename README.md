@@ -115,7 +115,7 @@ requirement, and the motion/haptics set listed under *Design & motion*. The mock
 
 ## Design & motion
 
-The visual layer follows the "Rukh" design system, Rail blue palette (`src/ui/theme.ts`).
+The visual layer follows the "Rukh" design system with a navy primary, `#001c4f` (`src/ui/theme.ts`). Its Night counterparts (`#1c6cff` brand, `#3d82ff` in progress) are derived from it by the Rukh rule: same hue, the lightest shade that still carries white text at 4.5:1.
 
 **Themes.** *Day* (brand blue header, light panel) and *Night* (true black, cards outlined with a
 hairline instead of a shadow). Auto follows the system; the footer of the list has an Auto / Day /
@@ -131,7 +131,7 @@ unconfirmed, sky *TRANSFER* for transfers) and a route line `05:20 o— 50 min �
 
 **Slide or hold, never a tap.** Reversible status steps use `SlideToConfirm`: released before 85 %
 it springs back and nothing happens. Irreversible or alarming actions (complete trip, breakdown
-report) use `HoldToConfirm`: 1.2 s, draining at 3× when released early. Both expose an `activate`
+report) use `HoldToConfirm`: 1.2 s, draining at 3× when released early; when full it confirms with a haptic and ✓, and the action runs as the finger lifts. Both expose an `activate`
 accessibility action, so screen-reader users confirm with a double-tap.
 
 **Sheets and toasts.** `SheetHost` (mounted once in `_layout.tsx`) renders every popup as a bottom

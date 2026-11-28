@@ -6,7 +6,8 @@ import { storage } from '../data/storage';
 import type { AssignmentStatus } from '../domain/types';
 
 /**
- * "Rukh" design tokens, Rail blue palette.
+ * "Rukh" design tokens. Primary brand #001c4f (navy); the Night brand and in-progress colours are
+ * derived from it with the Rukh formula (same hue, lightest shade that keeps white text at 4.5:1).
  * Colours come in two themes. Spacing, radius, type, size and motion are theme-independent.
  * Screens read colours only through useTheme(), so a theme switch repaints at once (never animated).
  */
@@ -34,12 +35,14 @@ export interface Colors {
   success: string;
   scrim: string;
   status: Record<AssignmentStatus, string>;
+  /** The little top-down bus on the current card's road (an illustration, not UI chrome). */
+  bus: { body: string; roof: string; glass: string };
 }
 
 const day: Colors = {
-  brand: '#223a8e',
+  brand: '#001c4f',
   onBrand: '#ffffff',
-  headerBg: '#223a8e',
+  headerBg: '#001c4f',
   onHeader: '#ffffff',
   bg: '#eef0f6',
   surface: '#ffffff',
@@ -54,17 +57,18 @@ const day: Colors = {
   danger: '#c93434',
   success: '#1a8f50',
   scrim: 'rgba(14,22,56,0.45)',
+  bus: { body: '#001c4f', roof: '#2a3d80', glass: '#bcd3ff' },
   status: {
     not_started: '#8a8fa0',
     on_the_way: '#1677c9',
     arrived_at_pickup: '#6c5ce7',
-    in_progress: '#223a8e',
+    in_progress: '#001c4f',
     completed: '#1a8f50',
   },
 };
 
 const night: Colors = {
-  brand: '#3f5bf0',
+  brand: '#1c6cff',
   onBrand: '#ffffff',
   headerBg: '#000000',
   onHeader: '#f2f3f7',
@@ -81,11 +85,12 @@ const night: Colors = {
   danger: '#ff6b6b',
   success: '#3dd68c',
   scrim: 'rgba(0,0,0,0.65)',
+  bus: { body: '#e9ecf5', roof: '#b9c0d4', glass: '#5ab8ff' },
   status: {
     not_started: '#6e7383',
     on_the_way: '#5ab8ff',
     arrived_at_pickup: '#a79bff',
-    in_progress: '#7b93ff',
+    in_progress: '#3d82ff',
     completed: '#3dd68c',
   },
 };
@@ -150,6 +155,21 @@ export const motion = {
   undoWindow: 5000,
   backOnline: 1600,
   buzzGap: 400,
+  /** Hazard lights: on for half of this, off for the other half. */
+  hazardBlink: 800,
+  roadFade: 300,
+} as const;
+
+/** "Bus on the border": speeds in px/s and px/s². */
+export const busMotion = {
+  cruise: 55,
+  /** Share of cruise speed through a corner. */
+  corner: 0.55,
+  accel: 70,
+  decel: 85,
+  /** Look this far ahead (px) so braking starts before the bend. */
+  lookAhead: 10,
+  trail: 90,
 } as const;
 
 export const easing = {

@@ -35,10 +35,17 @@ export function HoldToConfirm({
   const finished = useSharedValue(0);
   const burst = useSharedValue(0);
 
+  // Full: haptic and ✓ at once; the action runs when the finger lifts, so the disc never
+  // disappears from under a pointer that Gesture Handler is still tracking (web pointer capture).
+  const fired = useRef(false);
   const complete = () => {
     haptics.holdComplete(tone);
     setLabel('✓');
-    onConfirm();
+  };
+  const act = () => {
+    if (fired.current) return;
+    fired.current = true;
+    setTimeout(onConfirm, 0);
   };
   const pressIn = () => {
     haptics.holdStart();
@@ -48,10 +55,13 @@ export function HoldToConfirm({
 
   // Worklets call stable functions that always run the latest props.
   const completeRef = useRef(complete);
+  const actRef = useRef(act);
   useLayoutEffect(() => {
     completeRef.current = complete;
+    actRef.current = act;
   });
   const fireComplete = useCallback(() => completeRef.current(), []);
+  const fireAct = useCallback(() => actRef.current(), []);
 
   const gesture = useLongPressGesture({
     minDuration: motion.hold,
@@ -70,7 +80,10 @@ export function HoldToConfirm({
       );
     },
     onFinalize: () => {
-      if (finished.get()) return;
+      if (finished.get()) {
+        scheduleOnRN(fireAct);
+        return;
+      }
       cancelAnimation(p);
       p.set(withTiming(0, { duration: motion.holdDrain * p.get(), easing: Easing.linear, ...functional }));
       scheduleOnRN(release);
@@ -97,13 +110,14 @@ export function HoldToConfirm({
           finished.set(1);
           p.set(1);
           complete();
+          act();
         }
       }}
     >
       <GestureDetector gesture={gesture}>
         <View style={{ width: disc, height: disc }}>
           <Animated.View pointerEvents="none" style={[styles.abs, { borderRadius: disc / 2, borderWidth: 3, borderColor: c }, ring]} />
-          <View style={[styles.disc, { width: disc, height: disc, borderRadius: disc / 2, borderColor: c, backgroundColor: colors.surface }]}>
+          <View pointerEvents="none" style={[styles.disc, { width: disc, height: disc, borderRadius: disc / 2, borderColor: c, backgroundColor: colors.surface }]}>
             <Animated.View style={[styles.abs, { borderRadius: disc / 2, backgroundColor: c }, fill]} />
             <Text style={[styles.discText, { color: filled ? colors.surface : c, fontSize: compact ? 13 : 15 }]}>{label}</Text>
           </View>
