@@ -177,7 +177,21 @@ td.n{text-align:right;white-space:nowrap}
 .hold.over span{color:var(--onSuccess)}
 /* ReportTile.tsx: three tiles in a row, press scale 0.97. A tap plays the icon's one-off "send" move (700 ms),
    then the tile turns yellow and the ✓ badge springs in; a tap while sending shakes; a tap on an open report withdraws it. */
-.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:6px 6px 0 0}
+/* DispatchPanel.tsx: the "Need help" panel is recessed (surface2, radius 22, 10 px padding, 8 px gap) and holds the tiles,
+   the breakdown slider and the call row. */
+.dpanel{background:var(--surface2);border-radius:22px;padding:10px;display:grid;gap:8px}
+/* CallRow.tsx: a quiet row, 60 px, radius md; after a breakdown report it turns yellow and the phone wiggles until Undo. */
+.callrow{min-height:60px;border-radius:16px;padding:0 12px;display:flex;align-items:center;gap:12px;background:var(--surface);color:var(--ink);border:0;width:100%;text-align:left;cursor:pointer;font-family:Onest,sans-serif}
+.callrow .ci{width:40px;height:40px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;flex:none}
+.callrow b{display:block;font:700 16px/20px Onest,sans-serif}
+.callrow small{display:block;font:600 13px/17px Onest,sans-serif;color:var(--inkMuted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.callrow .chev{font:700 26px/28px Onest,sans-serif;color:var(--inkMuted);padding:0 4px}
+.callrow.urgent{background:var(--warn);color:var(--onWarn)}
+.callrow.urgent .ci{background:rgba(35,37,47,.12)}
+.callrow.urgent small,.callrow.urgent .chev{color:var(--onWarn)}
+.callrow.urgent .ci svg{animation:wiggle 1.2s infinite}
+@keyframes wiggle{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(-12deg)}20%,40%{transform:rotate(12deg)}}
 .tile{min-height:112px;border-radius:16px;border:1.5px solid transparent;background:var(--surface);padding:16px 8px 12px;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;color:var(--ink);font:700 14px/18px Onest,sans-serif;text-align:center;position:relative;transition:transform .12s cubic-bezier(.22,1,.36,1)}
 .tile:active{transform:scale(.97)}
 .tile .it{width:46px;height:46px;border-radius:14px;background:var(--surface2);display:grid;place-items:center;--bgInk:var(--surface2)}
@@ -231,7 +245,7 @@ td.n{text-align:right;white-space:nowrap}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--pgLine)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--pgMuted)}.stack td:empty{display:none}.typerow{grid-template-columns:minmax(0,1fr)}}
 /* Reduce Motion: decorative loops never start (pulses, chevrons, bob, rev, exhaust, icon moves); the arrow and
    bus cross-fade in 150 ms; functional motion (snap back, confirm, hold) still runs, as with `functional` in theme.ts. */
-@media(prefers-reduced-motion:reduce){.live .dot::after{display:none}.track .lbl em{animation:none;opacity:.25}.track.bd .lbl em{opacity:.35}.thumb .ic{transition:opacity .15s linear;transform:none!important}.thumb .ic-bus .body,.track.done .thumb .ic-bus,.track.done .puff{animation:none}.tile *,.tile.shake{animation:none!important}.tile .ok{transition:none}}
+@media(prefers-reduced-motion:reduce){.live .dot::after{display:none}.track .lbl em{animation:none;opacity:.25}.track.bd .lbl em{opacity:.35}.thumb .ic{transition:opacity .15s linear;transform:none!important}.thumb .ic-bus .body,.track.done .thumb .ic-bus,.track.done .puff{animation:none}.tile *,.tile.shake,.callrow svg{animation:none!important}.tile .ok{transition:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -383,6 +397,8 @@ const I = {
   bus: `<svg width="38" height="38" viewBox="0 0 32 32" aria-hidden="true"><g class="body"><path d="M4 9.5a3 3 0 013-3h15.5c2.2 0 4.2 1.4 4.9 3.5l1.3 4a3 3 0 01.3 1.3V21a2 2 0 01-2 2H6a2 2 0 01-2-2z" fill="currentColor"/><path d="M7 10h4v4H7zM13 10h4v4h-4zM19 10h3.6a1 1 0 01.95.7L24.8 14H19z" fill="#bcd3ff"/><rect x="2.4" y="19.4" width="2.6" height="1.8" rx=".6" fill="currentColor"/></g>${[10,23].map(cx=>`<g class="wheel" data-cx="${cx}"><circle cx="${cx}" cy="23" r="3.1" fill="#1d2030" stroke="#fff" stroke-width="1.2"/><path d="M${cx} 20.6v4.8M${cx-2.4} 23h4.8" stroke="#fff" stroke-width=".9" stroke-linecap="round"/></g>`).join('')}</svg>`,
   // MaterialCommunityIcons "wrench-outline" at 24 px in the app.
   wrench: sv('<path d="M14.7 6.3a4 4 0 00-5.4 5.1L4 16.7 7.3 20l5.3-5.3a4 4 0 005.1-5.4l-2.4 2.4-2.6-.7-.7-2.6z"/>', 24),
+  // MaterialCommunityIcons "phone-outline" at 22 px in CallRow.tsx.
+  phone: sv('<path d="M6.6 3.5h2.6l1.4 4-2 1.3a11 11 0 006.6 6.6l1.3-2 4 1.4v2.6a2 2 0 01-2.2 2A16.5 16.5 0 014.6 5.7a2 2 0 012-2.2z"/>', 22),
   check: sv('<path d="M5 12.5l4.5 4.5L19 7.5" stroke-width="2.6"/>', 28),
   calendar: sv('<rect x="3.5" y="5" width="17" height="15" rx="3" fill="currentColor" fill-opacity=".14"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', 36),
   calendarCheck: sv('<rect x="3.5" y="5" width="17" height="15" rx="3" fill="currentColor" fill-opacity=".14"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/>', 36),
@@ -413,9 +429,11 @@ const SPECS = {
       <div class="r" style="margin-top:12px">${pill('not_started')}<span class="rel">Tomorrow</span></div></div></div>`,
   slide: () => slideHTML('Arrived at pickup', ''),
   hold: () => `<button class="hold" type="button" aria-label="Complete trip. Press and hold. This can't be undone."><i></i><span>Hold to complete trip · 1.2 s</span></button>`,
-  reports: () => `<div class="col"><div class="tiles">
-      ${[['clock','Running late',true],['traffic','Stuck in traffic'],['passenger','Passenger issue']].map(([ic,l,on])=>`<button type="button" class="tile${on?' on':''}" aria-pressed="${!!on}"><span class="it">${I[ic]}</span>${l}<span class="ok" aria-hidden="true">✓</span></button>`).join('')}
-    </div><div>${slideHTML('Slide to report breakdown','bd')}<div class="bdrow"><button type="button" class="undo">Undo</button></div></div></div>`,
+  reports: () => `<div class="col"><div class="dpanel"><div class="tiles">
+      ${[['clock','Running late'],['traffic','Stuck in traffic'],['passenger','Passenger issue']].map(([ic,l,on])=>`<button type="button" class="tile${on?' on':''}" aria-pressed="${!!on}"><span class="it">${I[ic]}</span>${l}<span class="ok" aria-hidden="true">✓</span></button>`).join('')}
+    </div>${slideHTML('Slide to report breakdown','bd')}
+      <button type="button" class="callrow" aria-label="Call dispatch, +49 301 2345 6789"><span class="ci">${I.phone}</span><span style="flex:1;min-width:0"><b>Call dispatch</b><small>+49 301 2345 6789</small></span><span class="chev" aria-hidden="true">›</span></button>
+    </div><div class="bdrow"><button type="button" class="undo">Undo</button></div></div>`,
   status: () => `<div class="col"><div class="row">${FLOW.map(pill).join('')}</div>
     <div>${pill('in_progress')}<div class="seg">${FLOW.map((s,i)=>`<i style="${i<=3?'background:var(--st-in_progress)':''}"></i>`).join('')}</div></div>
     <div class="hdr"><span class="conn live" style="--c:var(--success);--ps:1.8;--pd:2s"><span class="dot"></span>Live</span><span class="conn" style="--c:var(--accentSky)"><span class="dot"></span>Syncing</span><span class="conn" style="--c:var(--danger)"><span class="dot"></span>Offline</span></div></div>`,
@@ -520,7 +538,7 @@ const hhmm = () => new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:
 for (const tr of document.querySelectorAll('.track')) {
   const th=tr.querySelector('.thumb'), fill=tr.querySelector('.fill'), bd=tr.classList.contains('bd');
   const label=tr.dataset.label, lbls=tr.querySelectorAll('.lbl'), wheels=tr.querySelectorAll('.wheel'), puffs=tr.querySelectorAll('.puff');
-  const undo = bd ? tr.parentElement.querySelector('.undo') : null;
+  const scope = bd ? tr.closest('.col') : null, undo = scope?.querySelector('.undo'), call = scope?.querySelector('.callrow');
   const rest = bd ? 64 : 72; // the thumb's diameter plus both insets
   const idle = bd ? label : 'Slide · '+label;
   let x=0, start=0, startY=0, drag=false, active=false, max=0, timer=0;
@@ -537,7 +555,7 @@ for (const tr of document.querySelectorAll('.track')) {
     if (tr.classList.contains('done')) return;
     motionClass('go'); tr.classList.add('grab','done'); set(max);
     if (bd) {
-      label_(`Breakdown reported · ${hhmm()}`); th.innerHTML = '<b>✓</b>'; th.setAttribute('aria-disabled','true'); undo.classList.add('show');
+      label_(`Breakdown reported · ${hhmm()}`); th.innerHTML = '<b>✓</b>'; th.setAttribute('aria-disabled','true'); undo.classList.add('show'); call?.classList.add('urgent'); if (call) call.querySelector('small').textContent = 'Dispatch will call you · or call now';
       return; // stays reported until the report is undone
     }
     label_(label+' ✓');
@@ -561,7 +579,7 @@ for (const tr of document.querySelectorAll('.track')) {
   const up = () => { if (!drag) return; drag=false; if (active && max>0 && x >= max*CONFIRM_AT) confirm(); else snapBack(); };
   th.addEventListener('pointerup', up); th.addEventListener('pointercancel', up);
   th.addEventListener('keydown', e => { if (e.key==='Enter'||e.key===' ') { e.preventDefault(); confirm(); } });
-  undo?.addEventListener('click', () => { tr.classList.remove('done','grab'); th.innerHTML = `<span class="ic">${I.wrench}</span>`; th.removeAttribute('aria-disabled'); label_(idle+'<em>›››</em>'); undo.classList.remove('show'); snapBack(); });
+  undo?.addEventListener('click', () => { tr.classList.remove('done','grab'); th.innerHTML = `<span class="ic">${I.wrench}</span>`; th.removeAttribute('aria-disabled'); label_(idle+'<em>›››</em>'); undo.classList.remove('show'); call?.classList.remove('urgent'); if (call) call.querySelector('small').textContent = '+49 301 2345 6789'; snapBack(); });
 }
 
 // Hold to complete (NowCard.tsx HoldBar)
