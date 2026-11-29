@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { hasUnacknowledgedChange, parseWallClock, toEpoch } from '../../../entities/assignment/core';
+import { hasUnacknowledgedChange, parseWallClock, toEpoch } from '../../../entities/assignment';
 import { DiffHighlight, useAssignment, useAssignmentActions, useAssignments } from '../../../entities/assignment';
 import { Button, Txt } from '../../../shared/ui/components';
 import { haptics } from '../../../shared/lib/haptics';
