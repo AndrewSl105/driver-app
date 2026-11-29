@@ -29,6 +29,14 @@ Run lint and typecheck before declaring any task done.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
+## Architecture: Feature-Sliced Design
+
+- `src/` layers, top to bottom: `app` (Expo Router routes, thin re-exports of pages) → `pages` → `widgets` → `features` → `entities` → `shared`. Import only from lower layers; never between slices of the same layer.
+- Use another slice only through its public API, `index.ts`. When you add an export another slice needs, add it there.
+- Platform-free code (pure models and anything the node tests load) imports entities from `core.ts`, never from `index.ts`.
+- Keep imports relative. `@/` aliases break the node tests.
+- `npm run lint:layers` enforces these rules, and is part of `npm run check`. See README "Project structure".
+
 ## Building with EAS
 
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.

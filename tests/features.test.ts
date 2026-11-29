@@ -1,19 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canCheckIn, nextStopIndex, plannedStopTimes, scheduleStatus, stopDelayMinutes } from '../src/domain/itinerary';
-import { directionsUrl } from '../src/domain/navigation';
-import { formatPhone } from '../src/domain/phone';
-import { formatDurationCompact, splitPlace } from '../src/domain/place';
-import { completionDelayMinutes, formatClockAt } from '../src/domain/schedule';
-import { advanceBlockedReason } from '../src/domain/status';
-import {
-  applyOutbox,
-  assignmentsReducer,
-  dropFrom,
-  initialAssignmentsState,
-  shouldShowOfflineShade,
-} from '../src/state/assignmentsReducer';
-import type { Assignment, PendingOp } from '../src/domain/types';
+import { advanceBlockedReason, applyOutbox, type Assignment, assignmentsReducer, canCheckIn, completionDelayMinutes, dropFrom, formatClockAt, formatDurationCompact, initialAssignmentsState, nextStopIndex, type PendingOp, plannedStopTimes, scheduleStatus, shouldShowOfflineShade, splitPlace, stopDelayMinutes } from '../src/entities/assignment/core';
+import { directionsUrl } from '../src/features/navigate/model/navigation';
+import { formatPhone } from '../src/shared/lib/phone';
 
 function job(extra: Partial<Assignment> = {}): Assignment {
   return {

@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { connectionState } from '../src/domain/connection';
-import { daySummary, daySummaryLine, formatMmSs, jobPhrase, retryCountdown, tryAgainIn } from '../src/domain/stateCopy';
-import type { Assignment } from '../src/domain/types';
+import { type Assignment, connectionState, daySummary, daySummaryLine, jobPhrase } from '../src/entities/assignment/core';
+import { formatMmSs, retryCountdown, tryAgainIn } from '../src/shared/lib/copy';
 
 function done(id: string, passengers: number, completedAt: string, boarded?: number): Assignment {
   return {

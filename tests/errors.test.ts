@@ -11,7 +11,7 @@ import {
   toastLine,
   userMessage,
   type AppErrorKind,
-} from '../src/data/errors';
+} from '../src/shared/api/errors';
 
 // ---------------------------------------------------------------- classify
 

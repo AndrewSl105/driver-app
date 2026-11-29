@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extractMinutes, normalise, parseCommand, type Command } from '../src/voice/parseCommand';
-import { planCommand, voiceAvailable } from '../src/voice/voicePlan';
-import type { Assignment } from '../src/domain/types';
+import { extractMinutes, normalise, parseCommand, type Command } from '../src/features/voice-control/model/parseCommand';
+import { planCommand, voiceAvailable } from '../src/features/voice-control/model/voicePlan';
+import type { Assignment } from '../src/entities/assignment/core';
 
 const free = { awaitingConfirm: false };
 const asking = { awaitingConfirm: true };

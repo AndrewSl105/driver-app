@@ -1,0 +1,408 @@
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { userMessage } from '../../../shared/api/errors';
+import { advanceBlockedReason, buildRoute, formatSyncTime, NEXT_ACTION_LABEL, nextStatus, type ReportCode, STATUS_LABEL } from '../../../entities/assignment/core';
+import { actionCopy, emptyCopy } from '../../../shared/lib/copy';
+import { completedFold, DiffHighlight, DispatchNote, jobPhrase, StatusProgress, StopsList, useAssignment, useAssignments, VehicleCard } from '../../../entities/assignment';
+import { useAuth } from '../../../entities/session';
+import { BOARDING_SHEET_ID, BOARDING_SHEET_PRIORITY, BoardingSheet } from '../../../features/board-passengers';
+import { dialDispatch } from '../../../shared/ui/CallRow';
+import {
+  Card,
+  panelStyle,
+  SectionLabel,
+  Txt,
+  useNow,
+} from '../../../shared/ui/components';
+import { DispatchPanel } from '../../../features/report-problem';
+import { NowCard } from '../../../features/check-in-stop';
+import { haptics } from '../../../shared/lib/haptics';
+import { JOB_PANEL_OVERLAP, JobHeader } from '../../../widgets/screen-header';
+import { VOICE_BAR_ESTIMATE, VOICE_SHEET_ID, type VoiceActions, voiceAvailable, VoiceBar, VoiceSheet } from '../../../features/voice-control';
+import { recentChanges } from '../../../features/acknowledge-change';
+import { useSheet } from '../../../shared/ui/SheetHost';
+import { SlideToConfirm } from '../../../shared/ui/SlideToConfirm';
+import { RouteCard } from '../../../widgets/route-card';
+import { useTripKeepAwake } from '../../../features/keep-awake';
+import { ErrorScreen, SectionEmpty, SkeletonList } from '../../../shared/ui/states';
+import { fonts, space, useTheme } from '../../../shared/ui/theme';
+
+
+const BLOCK_MESSAGE = {
+  needs_ack: 'Confirm the dispatch change first',
+  other_job_active: 'Finish your current job before starting this one',
+} as const;
+
+export function AssignmentDetailsPage() {
+  const { id, voice } = useLocalSearchParams<{ id: string; voice?: string }>();
+  const router = useRouter();
+  const assignment = useAssignment(id);
+  // Screen stays on while this job is under way (and this screen is focused, the setting on).
+  const awake = useTripKeepAwake('job', assignment?.status ?? null);
+  const { assignments, hydrated, outbox, removed, advanceStatus, checkInStop, undoCheckIn, sendReport, cancelReport } = useAssignments();
+  const focused = useIsFocused();
+  // Completed from this screen: keep the trip layout with the success state instead of switching away.
+  const [completedHere, setCompletedHere] = useState(false);
+  const [flash, setFlash] = useState<{ index: number; key: number } | null>(null);
+  /** The voice bar's measured height (it includes the bottom safe area); null until laid out. */
+  const [voiceBarH, setVoiceBarH] = useState<number | null>(null);
+
+  // Starting the trip happens AT the pickup, so the pickup counts as checked in. Done once, only
+  // for a trip started from this screen (stamping an older trip with "now" would invent a delay),
+  // and in an effect: checkInStop reads the provider's state, which sees in_progress only after commit.
+  const startedHere = useRef(false);
+  const tripStatus = assignment?.status;
+  const pickupPassed = !!assignment?.itinerary[0]?.passedAt;
+  const assignmentId = assignment?.id;
+  useEffect(() => {
+    if (!startedHere.current || tripStatus !== 'in_progress' || !assignmentId) return;
+    startedHere.current = false;
+    if (!pickupPassed) checkInStop(assignmentId, 0);
+  }, [tripStatus, pickupPassed, assignmentId, checkInStop]);
+  const { session } = useAuth();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const sheet = useSheet();
+  const now = useNow(15_000);
+
+  // The job version the head-count sheet was opened for. A dispatcher change pre-empts that sheet
+  // (its onDismiss clears this) and it does not come back by itself once the change is confirmed.
+  const [boardingFor, setBoardingFor] = useState<number | null>(null);
+
+  // Replay the diff once, the first time a just-acknowledged job is opened.
+  const [replay] = useState(() => (assignment ? recentChanges.peek(assignment.id, assignment.version) : null));
+  const replayKey = replay && assignment ? `${assignment.id}@${assignment.version}` : null;
+  useEffect(() => {
+    if (!replayKey) return;
+    const [jobId, v] = replayKey.split('@');
+    recentChanges.markPlayed(jobId, Number(v));
+  }, [replayKey]);
+
+  // ---- the trip actions, shared by the buttons and by voice (no second code path)
+  const completeTrip = useCallback(() => {
+    if (!assignmentId) return;
+    // The list shows it as the hero for a moment, then folds it into "Completed".
+    completedFold.markCompleted(assignmentId);
+    advanceStatus(assignmentId, 'completed');
+    setCompletedHere(true);
+  }, [assignmentId, advanceStatus]);
+  const checkIn = useCallback(
+    (i: number) => {
+      if (assignmentId) checkInStop(assignmentId, i);
+    },
+    [assignmentId, checkInStop],
+  );
+  const undoStop = useCallback(
+    (i: number) => {
+      if (assignmentId) undoCheckIn(assignmentId, i);
+    },
+    [assignmentId, undoCheckIn],
+  );
+
+  // ---- voice: a shortcut on this screen while the trip is under way, never the only way
+  const voiceOpen = useRef(false);
+  const reopenVoice = useRef<(blocking: boolean) => void>(() => {});
+  const openVoice = useCallback(
+    (blocking = false) => {
+      if (!assignmentId) return;
+      const actions: VoiceActions = {
+        checkIn: (i) => {
+          checkIn(i);
+          setFlash({ index: i, key: Date.now() });
+        },
+        undoCheckIn: undoStop,
+        sendReport: (code: ReportCode) => sendReport(assignmentId, code),
+        cancelReport: (reportId) => cancelReport(assignmentId, reportId),
+        // Same as the breakdown slider: two warning buzzes, then the report.
+        reportBreakdown: () => {
+          haptics.breakdownReported();
+          sendReport(assignmentId, 'breakdown');
+        },
+        completeTrip,
+      };
+      voiceOpen.current = true;
+      sheet.open({
+        id: VOICE_SHEET_ID,
+        blocking,
+        accessibilityLabel: 'Voice command',
+        onDismiss: () => {
+          voiceOpen.current = false;
+        },
+        render: () => (
+          <VoiceSheet
+            assignmentId={assignmentId}
+            dispatchPhone={session?.dispatch.phone}
+            actions={actions}
+            // Re-opening the same id only swaps the spec: the sheet keeps its state.
+            onBlockingChange={(b) => {
+              if (voiceOpen.current) reopenVoice.current(b);
+            }}
+            onClose={() => sheet.close(VOICE_SHEET_ID)}
+          />
+        ),
+      });
+    },
+    [assignmentId, checkIn, undoStop, sendReport, cancelReport, completeTrip, sheet, session?.dispatch.phone],
+  );
+  useEffect(() => {
+    reopenVoice.current = openVoice;
+  }, [openVoice]);
+  const canVoice = !!assignment && voiceAvailable(assignment);
+
+  // Leaving the screen closes the mic.
+  useEffect(() => {
+    if (!focused && voiceOpen.current) sheet.close(VOICE_SHEET_ID);
+  }, [focused, sheet]);
+
+  // Debug "Voice demo phrases" open this screen with ?voice=1 and a queued phrase.
+  useEffect(() => {
+    if (voice !== '1' || !canVoice || !focused) return;
+    router.setParams({ voice: undefined });
+    openVoice();
+  }, [voice, canVoice, focused, openVoice, router]);
+
+  const voiceA11y = canVoice
+    ? {
+        accessibilityActions: [{ name: 'voice', label: 'Voice command' }],
+        onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => {
+          if (e.nativeEvent.actionName === 'voice') openVoice();
+        },
+      }
+    : {};
+  const dock = canVoice ? <VoiceBar onPress={() => openVoice()} onHeight={setVoiceBarH} /> : null;
+  // With the bar: exactly its measured height + 16, so nothing ever sits under it.
+  const barSpace = (voiceBarH ?? VOICE_BAR_ESTIMATE + insets.bottom) + space[4];
+
+  if (!assignment) {
+    // Reassigned or removed by dispatch (a 404 on an update, or gone from the latest list): say what
+    // changed and take the driver back. Its queued updates were dropped and logged by the provider.
+    const gone = id ? removed[id] : undefined;
+    const m = userMessage('not_found', gone ? { what: jobPhrase(gone), at: formatSyncTime(gone.at) } : {});
+    const phone = session?.dispatch.phone;
+    const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
+        <JobHeader title={gone?.client ?? 'Job'} />
+        <View style={[panelStyle(colors.bg), styles.panel]}>
+          {hydrated ? (
+            <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: insets.bottom + space[6] }]}>
+              <ErrorScreen
+                icon="swap-document"
+                tone="warn"
+                title={m.title}
+                body={m.body}
+                primary={{ label: actionCopy.backToList, onPress: back }}
+                secondary={phone ? { label: actionCopy.callDispatch, onPress: () => dialDispatch(phone) } : undefined}
+              />
+            </ScrollView>
+          ) : (
+            <View style={styles.content}>
+              <SkeletonList count={2} />
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  const a = assignment;
+  const next = nextStatus(a.status);
+  const blocked = advanceBlockedReason(a, assignments);
+  const blockedText = blocked === 'needs_ack' || blocked === 'other_job_active' ? BLOCK_MESSAGE[blocked] : null;
+  const pending = outbox.filter((o) => o.assignmentId === a.id).length;
+  const tripActive = a.status === 'in_progress';
+  const dispatchPhone = session?.dispatch.phone;
+  const route = buildRoute(a);
+
+  const openBoarding = () => {
+    const openedFor = a.version;
+    setBoardingFor(openedFor);
+    sheet.open({
+      id: BOARDING_SHEET_ID,
+      priority: BOARDING_SHEET_PRIORITY,
+      blocking: true,
+      accessibilityLabel: 'How many passengers boarded',
+      onDismiss: () => setBoardingFor(null),
+      render: () => (
+        <LiveBoardingSheet
+          id={a.id}
+          openedFor={openedFor}
+          onClose={() => sheet.close(BOARDING_SHEET_ID)}
+          onStart={(boarded) => {
+            startedHere.current = true;
+            advanceStatus(a.id, 'in_progress', { boarded });
+          }}
+        />
+      ),
+    });
+  };
+
+  // The trip layout: in progress, or completed a moment ago from this screen.
+  const tripView = tripActive || (completedHere && a.status === 'completed');
+  if (tripView) {
+    const passedCount = a.itinerary.filter((st) => st.passedAt).length;
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.headerBg }} {...voiceA11y}>
+        <JobHeader title={a.client} awake={awake} />
+        <View style={[panelStyle(colors.bg), styles.panel]}>
+          {/* Bottom space: the voice bar's height + 16 (or room for the report popup without it). */}
+          <ScrollView contentContainerStyle={[styles.content, { paddingBottom: canVoice ? barSpace : insets.bottom + 112 }]}>
+            {replay ? <DiffHighlight changes={replay} /> : null}
+
+            <ZoneLabel left="Now" />
+            <NowCard
+              assignment={a}
+              now={now}
+              completed={a.status === 'completed'}
+              onCheckIn={checkIn}
+              onUndoCheckIn={undoStop}
+              onPassed={(i) => setFlash({ index: i, key: Date.now() })}
+              onComplete={completeTrip}
+            />
+
+            {/* The itinerary always holds pickup and drop-off; with nothing between them it's a direct transfer. */}
+            {a.itinerary.length <= 2 ? (
+              <>
+                <ZoneLabel left="Stops" />
+                <SectionEmpty icon="route" title={emptyCopy.directTransfer.title} text={emptyCopy.directTransfer.body} />
+              </>
+            ) : (
+              <>
+                <ZoneLabel left="Stops" right={`${passedCount} of ${a.itinerary.length} done`} />
+                <StopsList assignment={a} flash={flash} />
+              </>
+            )}
+
+            <ZoneLabel left="Need help?" right="Dispatch sees it instantly" />
+            <DispatchPanel
+              assignment={a}
+              dispatchPhone={dispatchPhone}
+              now={now}
+              animate={focused}
+              disabled={a.status === 'completed'}
+            />
+          </ScrollView>
+          {dock}
+        </View>
+      </View>
+    );
+  }
+
+  const statusCard = (
+    <Card>
+      <StatusProgress status={a.status} />
+      {next && next !== 'completed' ? (
+        <SlideToConfirm
+          label={NEXT_ACTION_LABEL[a.status] ?? ''}
+          confirmedLabel={next === 'in_progress' ? 'Count passengers' : STATUS_LABEL[next]}
+          blockedReason={blockedText ?? (boardingFor !== null ? 'Counting passengers…' : null)}
+          onConfirm={() => (next === 'in_progress' ? openBoarding() : advanceStatus(a.id, next))}
+        />
+      ) : null}
+      {a.status === 'completed' ? (
+        <Txt variant="bodyLg" color={colors.success}>
+          ✓ Trip completed{a.boarded !== undefined ? ` · ${a.boarded} on board` : ''}
+        </Txt>
+      ) : null}
+      {pending > 0 ? (
+        <Txt variant="caption" color={colors.inkMuted} style={{ marginTop: space[3] }}>
+          Saved on this phone · sending to dispatch…
+        </Txt>
+      ) : null}
+    </Card>
+  );
+
+  const dispatch = (
+    <>
+      <ZoneLabel left="Need help?" right="Dispatch sees it instantly" />
+      <DispatchPanel assignment={a} dispatchPhone={dispatchPhone} now={now} animate={focused} />
+    </>
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.headerBg }} {...voiceA11y}>
+      <JobHeader title={a.client} awake={awake} />
+      <View style={[panelStyle(colors.bg), styles.panel]}>
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: canVoice ? barSpace : insets.bottom + 48 }]}>
+          {statusCard}
+
+          {replay ? (
+            <>
+              <SectionLabel>Just changed by dispatch</SectionLabel>
+              <DiffHighlight changes={replay} />
+            </>
+          ) : null}
+
+          {(
+            <>
+              {/* Route: pickup → stops → drop-off in one block; nothing else repeats these places or times. */}
+              <ZoneLabel left="Route" right={route.summary} />
+              <RouteCard route={route} pickupPlace={a.start.place} showNavigate={a.status !== 'completed'} />
+
+              {a.notes ? <DispatchNote text={a.notes} /> : null}
+
+              <SectionLabel>Vehicle</SectionLabel>
+              <VehicleCard assignment={a} />
+
+              {a.status !== 'completed' ? dispatch : null}
+            </>
+          )}
+        </ScrollView>
+        {dock}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The head-count sheet, reading the job live. advanceStatus re-checks the safety rules itself; the
+ * version check also stops a count taken for an older version of the job from starting the trip.
+ */
+function LiveBoardingSheet({
+  id,
+  openedFor,
+  onClose,
+  onStart,
+}: {
+  id: string;
+  openedFor: number;
+  onClose: () => void;
+  onStart: (boarded: number) => void;
+}) {
+  const job = useAssignment(id);
+  if (!job) return null;
+  return (
+    <BoardingSheet
+      expected={job.passengers}
+      seats={job.bus.seats}
+      onCancel={onClose}
+      onConfirm={(boarded) => {
+        onClose();
+        if (job.version === openedFor) onStart(boarded);
+      }}
+    />
+  );
+}
+
+/** Zone label: 13/800 caps muted, 20 above and 8 below, with an optional note on the right. */
+function ZoneLabel({ left, right }: { left: string; right?: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.zone}>
+      <Text style={[styles.zoneLeft, { color: colors.inkMuted }]} accessibilityRole="header">
+        {left}
+      </Text>
+      {right ? <Text style={[styles.zoneRight, { color: colors.inkMuted }]}>{right}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: { marginTop: -JOB_PANEL_OVERLAP },
+  content: { padding: space[4], paddingTop: space[5], maxWidth: 640, width: '100%', alignSelf: 'center' },
+  zone: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 20, marginBottom: 8, marginHorizontal: space[1] },
+  zoneLeft: { fontFamily: fonts[800], fontSize: 13, letterSpacing: 0.8, textTransform: 'uppercase' },
+  zoneRight: { fontFamily: fonts[600], fontSize: 13 },
+});

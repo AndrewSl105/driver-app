@@ -1,13 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  connectionA11yLabel,
-  connectionDetail,
-  connectionState,
-  formatSyncTime,
-  LIVE_WINDOW_MS,
-  SYNC_INTERVAL_MS,
-} from '../src/domain/connection';
+import { connectionA11yLabel, connectionDetail, connectionState, formatSyncTime, LIVE_WINDOW_MS, SYNC_INTERVAL_MS } from '../src/entities/assignment/core';
 
 const NOW = Date.parse('2026-11-28T21:11:20Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();

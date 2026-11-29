@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAssignment, isPendingOp, isSession, parseAssignmentList, parseSnapshot } from '../src/domain/guards';
-import { initials } from '../src/domain/names';
-import { directionsUrl } from '../src/domain/navigation';
-import { telUrl } from '../src/domain/phone';
-import type { Assignment, PendingOp } from '../src/domain/types';
+import { type Assignment, isAssignment, isPendingOp, parseAssignmentList, parseSnapshot, type PendingOp } from '../src/entities/assignment/core';
+import { isSession } from '../src/entities/session/core';
+import { initials } from '../src/shared/lib/names';
+import { directionsUrl } from '../src/features/navigate/model/navigation';
+import { telUrl } from '../src/shared/lib/phone';
 
 const job = (extra: Record<string, unknown> = {}): Assignment =>
   ({

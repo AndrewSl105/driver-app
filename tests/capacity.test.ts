@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { capacity, plateForSpeech } from '../src/domain/capacity';
+import { capacity, plateForSpeech } from '../src/entities/assignment/core';
 
 const bus = (seats: number) => ({ plate: 'ABC-123', seats });
 

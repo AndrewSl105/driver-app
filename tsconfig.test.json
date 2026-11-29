@@ -10,5 +10,15 @@
     "outDir": ".test-build",
     "rootDir": "."
   },
-  "include": ["src/domain/**/*.ts", "src/state/assignmentsReducer.ts", "src/state/flushOutbox.ts", "src/data/errors.ts", "src/data/storageKeys.ts", "src/auth/loginFlow.ts", "src/voice/parseCommand.ts", "src/voice/voicePlan.ts", "tests/**/*.ts"]
+  "include": [
+    "src/entities/*/core.ts",
+    "src/shared/api/errors.ts",
+    "src/shared/lib/storage/keys.ts",
+    "src/features/auth/model/loginFlow.ts",
+    "src/features/keep-awake/model/keepAwake.ts",
+    "src/features/navigate/model/navigation.ts",
+    "src/features/voice-control/model/parseCommand.ts",
+    "src/features/voice-control/model/voicePlan.ts",
+    "tests/**/*.ts"
+  ]
 }

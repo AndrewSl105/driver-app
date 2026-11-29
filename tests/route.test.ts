@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRoute } from '../src/domain/route';
-import type { Assignment } from '../src/domain/types';
+import { type Assignment, buildRoute } from '../src/entities/assignment/core';
 
 type RouteInput = Pick<Assignment, 'start' | 'end' | 'itinerary'>;
 

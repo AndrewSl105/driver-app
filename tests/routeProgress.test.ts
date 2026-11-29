@@ -1,18 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  checkpoints,
-  lapLength,
-  perimeter,
-  PICKUP_FRACTION,
-  pointAt,
-  routeProgress,
-  tripPunctuality,
-  WAIT_BEFORE,
-} from '../src/domain/routeProgress';
-import { stopDelayMinutes } from '../src/domain/itinerary';
-import { completionDelayMinutes, shownDelayMinutes } from '../src/domain/schedule';
-import type { Assignment } from '../src/domain/types';
+import { type Assignment, checkpoints, completionDelayMinutes, lapLength, perimeter, PICKUP_FRACTION, pointAt, routeProgress, shownDelayMinutes, stopDelayMinutes, tripPunctuality, WAIT_BEFORE } from '../src/entities/assignment/core';
 
 const T = (hhmm: string, day = '02') => `2026-12-${day}T${hhmm}:00+01:00`;
 const at = (hhmm: string, day = '02') => Date.parse(T(hhmm, day));

@@ -1,10 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceBlockedReason, canTransition, nextStatus, STATUS_FLOW } from '../src/domain/status';
-import { endDayOffset, findCurrentJob, formatRelativeStart, groupByDay, parseWallClock } from '../src/domain/schedule';
-import { validateIdentifier } from '../src/domain/identifier';
-import { applyOutbox, assignmentsReducer, initialAssignmentsState } from '../src/state/assignmentsReducer';
-import type { Assignment, PendingOp } from '../src/domain/types';
+import { advanceBlockedReason, applyOutbox, type Assignment, assignmentsReducer, canTransition, endDayOffset, findCurrentJob, formatRelativeStart, groupByDay, initialAssignmentsState, nextStatus, parseWallClock, type PendingOp, STATUS_FLOW } from '../src/entities/assignment/core';
+import { validateIdentifier } from '../src/shared/lib/identifier';
 
 function job(id: string, start: string, end: string, extra: Partial<Assignment> = {}): Assignment {
   return {

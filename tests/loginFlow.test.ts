@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { initialLoginState, MAX_FACE_ID_ATTEMPTS, nextLoginStep, type LoginState } from '../src/auth/loginFlow';
+import { initialLoginState, MAX_FACE_ID_ATTEMPTS, nextLoginStep, type LoginState } from '../src/features/auth/model/loginFlow';
 
 const scanning: LoginState = { step: 'scanning', failures: 0 };
 

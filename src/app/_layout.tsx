@@ -12,18 +12,15 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, type ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { AssignmentsProvider } from '../state/AssignmentsContext';
-import { AuthProvider, useAuth } from '../state/AuthContext';
-import { AuthPrompts } from '../ui/AuthPrompts';
-import { ChangeAlert } from '../ui/ChangeAlert';
-import { FaceIdModal } from '../ui/FaceIdModal';
-import { NoticeToasts } from '../ui/NoticeToasts';
-import { OfflineShadeProvider } from '../ui/OfflineShade';
-import { SessionExpiredPrompt } from '../ui/SessionExpiredSheet';
-import { SheetHost } from '../ui/SheetHost';
-import { AppErrorBoundary } from '../ui/states';
-import { ThemeProvider, useTheme } from '../ui/theme';
-import { installPointerCaptureGuard } from '../ui/webPointerCapture';
+import { AssignmentsProvider, NoticeToasts } from '../entities/assignment';
+import { AuthProvider, useAuth } from '../entities/session';
+import { AuthPrompts, FaceIdModal, SessionExpiredPrompt } from '../features/auth';
+import { ChangeAlert } from '../features/acknowledge-change';
+import { OfflineShadeProvider } from '../widgets/screen-header';
+import { SheetHost } from '../shared/ui/SheetHost';
+import { AppErrorBoundary } from '../shared/ui/states';
+import { ThemeProvider, useTheme } from '../shared/ui/theme';
+import { installPointerCaptureGuard } from '../shared/lib/webPointerCapture';
 
 installPointerCaptureGuard();
 
@@ -111,7 +108,7 @@ function Navigator({ fontsReady }: { fontsReady: boolean }) {
   // Keyed by driver: switching accounts starts from that driver's own cached data and outbox.
   return chrome(
     // A 401 doesn't log out: the tree stays, sync pauses and a blocking sheet asks to sign in again.
-    <AssignmentsProvider key={session.driver.id} session={session} onUnauthorized={expireSession} onAuthorized={confirmSession} paused={sessionExpired}>
+    <AssignmentsProvider key={session.driver.id} driverId={session.driver.id} token={session.token} onUnauthorized={expireSession} onAuthorized={confirmSession} paused={sessionExpired}>
       <OfflineShadeProvider>
         <SheetHost>
           {stack}

@@ -28,6 +28,7 @@ A second account (`other@49x.test`) shows that drivers only see their own jobs.
 | `npm test` | Unit tests (status machine, day grouping, midnight cases, outbox, stop delays, directions) |
 | `npm run typecheck` | Strict TypeScript, app + tests |
 | `npm run lint` | ESLint (`eslint-config-expo`) |
+| `npm run lint:layers` | Feature-Sliced Design import rules (`scripts/check-layers.mjs`) |
 
 The API URL is detected automatically (web/iOS sim → `localhost`, Android emulator → `10.0.2.2`,
 phone with Expo Go → the Metro host's LAN IP). Override with `EXPO_PUBLIC_API_URL`.
@@ -121,33 +122,33 @@ requirement, and the motion/haptics set listed under *Design & motion*. The mock
 
 **Biometrics are simulated, behind `BiometricService`.** This is a demo that has to run the same in
 Expo Go, on iOS, Android and the web, and be screen-recordable on demand. So there is no
-`expo-local-authentication` and no device biometric API. `src/auth/biometrics.ts`
+`expo-local-authentication` and no device biometric API. `src/shared/lib/biometrics.ts`
 defines `BiometricService` (`isAvailable`, `label`, `authenticate()`), and the only implementation is
 a mock whose `authenticate()` opens `FaceIdModal`: an in-app HUD that imitates the system prompt
 (labelled "Simulated"), "scans" for 1.2 s and reports whatever the debug tools set as the next result.
 The session is not behind the simulated unlock (see *Security*); per driver, `driver-app/v1/<driverId>/account`
 stores `biometricOffered`, `biometricEnabled` and the last identifier. The flow (password → offer →
 signed in → welcome → scanning → …, two misses = lockout) is the pure, unit-tested `nextLoginStep()`
-in `src/auth/loginFlow.ts`. Swapping in the real thing changes only `biometrics.ts`.
+in `src/features/auth/model/loginFlow.ts`. Swapping in the real thing changes only `biometrics.ts`.
 
 **Voice: simulated recognition, real understanding.** Speech-to-text for React Native is a native module
 (e.g. `@react-native-voice/voice`), so it needs a development build. Expo Go ships only its bundled
-native modules, and the Web Speech API exists only on web. So `src/voice/recognizer.ts` defines a
+native modules, and the Web Speech API exists only on web. So `src/features/voice-control/model/recognizer.ts` defines a
 `Recognizer` interface (`start`, `stop`, `onPartial`, `onFinal`), and the demo implementation takes
 the "heard" phrase from a picker in the listening sheet (chips plus "Type what the driver says").
 It plays the phrase back as live transcription, then a final string. Silence for 7 s counts as
 "didn't catch that". There's no speech-input dependency.
 
 Understanding is real and pure:
-- `parseCommand()` (`src/voice/parseCommand.ts`) normalises the text and runs ordered rules, so
+- `parseCommand()` (`src/features/voice-control/model/parseCommand.ts`) normalises the text and runs ordered rules, so
   "broke down, we'll be late" is a breakdown. It works in English and Ukrainian, and pulls out
   minutes from digits or number words.
 - JavaScript's `\b` is ASCII-only (`/\bзатор/` never matches), so the rules use Unicode
   lookarounds instead: `(?<!\p{L})…(?!\p{L})` with the `u` flag.
-- `planCommand()` (`src/voice/voicePlan.ts`) applies the same guards as the buttons:
+- `planCommand()` (`src/features/voice-control/model/voicePlan.ts`) applies the same guards as the buttons:
   - `canCheckIn` / `nextStopIndex`;
   - `canTransition` / `advanceBlockedReason`;
-  - the report cooldown, now `activeReport()` in `src/domain/reports.ts` and shared with the tiles.
+  - the report cooldown, now `activeReport()` in `src/entities/assignment/model/reports.ts` and shared with the tiles.
 
   It answers instead of acting when nothing would change. "Complete" before the drop-off gets
   "Not yet. Check in at the drop-off first."
@@ -178,7 +179,7 @@ tool, not a hardened backend.
   not in AsyncStorage. An install that still has it in AsyncStorage is moved over on the next start.
   Android cloud backup is off (`android.allowBackup: false`). Web has no secure store, so there the
   session stays in localStorage: fine for the demo, a production web build should use an httpOnly cookie.
-- **Nothing from the server or the disk is trusted by type alone** (`src/domain/guards.ts`, tested).
+- **Nothing from the server or the disk is trusted by type alone** (`src/entities/assignment/model/guards.ts`, `src/entities/session/model/guards.ts`, tested).
   A reply with the wrong shape is treated as a server error (kept and retried), never applied. A damaged
   saved file can't crash the start: unreadable jobs are dropped until the next sync, readable queued
   updates are kept.
@@ -205,7 +206,7 @@ tool, not a hardened backend.
 
 ## Design & motion
 
-The visual layer follows the "Rukh" design system with a navy primary, `#001c4f` (`src/ui/theme.ts`). Its Night counterparts (`#1c6cff` brand, `#3d82ff` in progress) are derived from it by the Rukh rule: same hue, the lightest shade that still carries white text at 4.5:1.
+The visual layer follows the "Rukh" design system with a navy primary, `#001c4f` (`src/shared/ui/theme.ts`). Its Night counterparts (`#1c6cff` brand, `#3d82ff` in progress) are derived from it by the Rukh rule: same hue, the lightest shade that still carries white text at 4.5:1.
 
 **Themes.** *Day* (brand blue header, light panel) and *Night* (true black, cards outlined with a
 hairline instead of a shadow). Auto follows the system; the footer of the list has an Auto / Day /
@@ -238,7 +239,7 @@ dot). With Reduce Motion on, pulses and chevrons don't run, springs become timin
 functional animations (hold, snap-back, sheets) pass `ReduceMotion.Never` so a hold can't fire on
 touch-down. Cards rise in on the first load only, never on refresh or polling.
 
-**Haptics** (`src/ui/haptics.ts`, no-op on web):
+**Haptics** (`src/shared/lib/haptics.ts`, no-op on web):
 
 | Event | Haptic |
 | --- | --- |
@@ -282,7 +283,7 @@ While a trip is in progress the job screen has three zones and **one** primary a
 3. **Need help?**: a recessed panel (surface-2) with reports, the breakdown slider and the call row.
    It is clearly secondary: no brand fill, and the call row is quiet until a breakdown makes it urgent.
 
-Each fact appears once. The header holds only a 48 px back button and the client name (`src/ui/JobHeader.tsx`):
+Each fact appears once. The header holds only a 48 px back button and the client name (`src/widgets/screen-header/ui/JobHeader.tsx`):
 the status and head count are in *Now* and *Stops*, and punctuality is the chip in the Now card's time
 row. There is no pill or step bar on this screen. Zones are told apart by their
 surface (outlined, white, recessed), not by extra borders. Colour carries meaning: yellow = dispatch
@@ -291,7 +292,7 @@ knows and the problem is still open; green = done; red = late or broken down.
 Two data fixes came with it: stop times only roll over to the next day when they jump back more than
 12 h (a pickup listed a minute before `start.time` was being planned for *tomorrow*, showing
 "1182 min early"), and any delay over 6 h is treated as a data error and not shown. Being more than
-15 min early is not shown either (`shownDelayMinutes` in `src/domain/schedule.ts`): it means the driver
+15 min early is not shown either (`shownDelayMinutes` in `src/entities/assignment/model/schedule.ts`): it means the driver
 checked in long before the plan, a data or testing artefact.
 
 **Back navigation.** Back calls `router.back()` (or `router.replace('/')` on a cold deep link with no
@@ -313,7 +314,7 @@ time over 12 h for a job underway is treated as a data error and the chip is hid
 show only place names (the gate or bay lives on the job screen), and their duration never truncates:
 it switches to "1h 55m" when the column is tight.
 
-Its border is the trip as **one lap** (`src/domain/routeProgress.ts`, pure and unit-tested). The
+Its border is the trip as **one lap** (`src/entities/assignment/model/routeProgress.ts`, pure and unit-tested). The
 departure leg takes the first 22 %, the pickup sits there, the stops are spaced by their planned
 times, and the drop-off flag finishes near the top-left corner (a 6 % gap keeps it apart from the
 start). The driven part is sky when on time, red when more than 2 min late and green when done; the
@@ -329,25 +330,41 @@ pulse and burst are off.
 
 ## Project structure
 
+`src/` follows [Feature-Sliced Design](https://feature-sliced.design). Layers, top to bottom; a module
+imports only from layers below its own, and slices in one layer never import each other:
+
 ```
 server/
   index.mjs        mock API (node:http), persists to server/data/db.json
   seed.json        sample data, extended from the brief
 src/
-  app/             screens (Expo Router): login, index (list), assignment/[id]
-  domain/          pure TS: types, guards (runtime checks for server replies and saved data), status machine, schedule/time, itinerary, navigation, reports, login validation
-  state/           AuthContext, AssignmentsContext (sync engine), assignmentsReducer + flushOutbox (pure)
-  data/            api client, debugApi + debugSwitches (demo only: the /debug routes, simulated offline), errors (one error model: classify + userMessage + backoff), storage, config
-  auth/            biometrics (simulated Face ID seam), loginFlow (pure)
-  voice/           recognizer (simulated STT seam), parseCommand + voicePlan (pure, tested)
-  ui/              theme + tokens, components, SheetHost (sheets, toasts, popups), SlideToConfirm,
-                   VoiceBar, VoiceSheet, VoiceWaveform, FaceIdModal, AuthPrompts,
-                   NowCard, StopsList, DispatchPanel (ReportTile, BreakdownSlide, CallRow, ReportPopup), icons/,
-                   ChangeAlert, BoardingDialog, DiffHighlight, OfflineShade, ItineraryTimeline, DispatchPanel, haptics,
-                   SessionExpiredSheet, states/ (EmptyState, ErrorScreen, SectionEmpty, SkeletonList, InlineBanner,
-                   AppErrorBoundary), settings/ (the settings rows and sheet), login/ (LoginShell, PasswordForm, WelcomeBack), debug/ (DebugPanel: all demo tools)
-tests/             unit tests for domain, reducer, outbox flush and the error model
+  app/             FSD app layer = Expo Router. _layout.tsx composes the providers; every route file is a
+                   one-line re-export of a page (plus its ErrorBoundary). Nothing else lives here.
+  pages/           assignments (the list), assignment-details (the job screen), login
+  widgets/         screen-header (JobHeader, OfflineShade, ConnectionPill), route-card, completed-fold,
+                   settings, debug-panel (all demo tools, incl. the /debug API calls)
+  features/        auth (password form, welcome back, simulated Face ID, session-expired sheet, loginFlow),
+                   voice-control (recognizer, parseCommand, voicePlan, VoiceBar/VoiceSheet),
+                   report-problem (DispatchPanel, tiles, breakdown slide, report popup),
+                   check-in-stop (NowCard), board-passengers, acknowledge-change (ChangeAlert),
+                   navigate (directions sheet), keep-awake
+  entities/        assignment: types, guards, status machine, schedule/time, itinerary, route, reports,
+                     reducer + flushOutbox (pure), AssignmentsContext (sync engine), api, cached snapshot,
+                     and the cards that show a job (HeroCard, CompactCard, StopsList, VehicleCard, DiffHighlight…)
+                   session: types, guard, AuthContext, login/logout api, keychain session store
+  shared/          api (request client, error model: classify + userMessage + backoff, debug switches),
+                   config (API URL, sync interval), lib (biometrics seam, haptics, phone, copy, storage),
+                   ui (theme + tokens, components, SheetHost, SlideToConfirm, states/, icons/)
+tests/             unit tests for the pure modules
+scripts/
+  check-layers.mjs the FSD import rules, run by `npm run check`
 ```
+
+Each slice has a public API, `index.ts`. Other slices import only that file, never its internals.
+An entity also has `core.ts`: the platform-free part of its API (types and rules, no React or React Native).
+`index.ts` re-exports it. Platform-free code (pure feature models, the node tests) imports
+`core.ts`, so the tests compile without React Native. `shared` has no barrels: import the module itself.
+Imports stay relative, not `@/` aliases, because the tests are compiled by plain `tsc` and run in node.
 
 ## Mock API
 
@@ -382,13 +399,13 @@ Visual reference: "Empty and error states" (15 states in 5 groups, each with its
 
 ### One error model
 
-`src/data/errors.ts` is pure and unit-tested.
+`src/shared/api/errors.ts` is pure and unit-tested.
 
 - `classify(err)` maps anything thrown to `offline · server · unauthorized · conflict · not_found · validation · rate_limited · unknown`.
-- `userMessage(kind, ctx)` returns the `{ title, body }` every surface shows. No component writes its own error strings; empty-state copy lives in `src/domain/stateCopy.ts`.
+- `userMessage(kind, ctx)` returns the `{ title, body }` every surface shows. No component writes its own error strings; empty-state copy lives in `src/shared/lib/copy.ts` (job summaries in `src/entities/assignment/model/summary.ts`).
 - `api.request` keeps the status even when the body isn't JSON, so an unreadable reply classifies as `server`.
 
-What a failed **update** does (`src/state/flushOutbox.ts`):
+What a failed **update** does (`src/entities/assignment/model/flushOutbox.ts`):
 
 | Kind | The queued update | The driver sees |
 | --- | --- | --- |
@@ -401,7 +418,7 @@ What a failed **update** does (`src/state/flushOutbox.ts`):
 
 On the login route a 401 means a wrong password, so login classifies its own failures (`loginError` in AuthContext).
 
-### Patterns (`src/ui/states/`)
+### Patterns (`src/shared/ui/states/`)
 
 | Pattern | Component | When |
 | --- | --- | --- |
@@ -421,7 +438,7 @@ Shared visual rules:
 - Title is 22/800; body is 15/500 muted, max width 300.
 - Actions are full width and 56 px: one primary and an optional secondary.
 - An optional green safety chip, e.g. "✓ 2 updates saved · they’ll send after sign-in".
-- Icons (`src/ui/icons/StateIcons.tsx`): calendar, calendar-check, cloud-off, server, lock, swap-document, dotted route, warning triangle, pin-off.
+- Icons (`src/shared/ui/icons/StateIcons.tsx`): calendar, calendar-check, cloud-off, server, lock, swap-document, dotted route, warning triangle, pin-off.
 
 Accessibility:
 
@@ -467,12 +484,12 @@ Other kinds: `{"kind":"429"}` (rate limit, shown like a server problem outside s
 1. Push notifications for dispatcher changes, with acknowledgement from the notification itself.
 2. Replace polling with server-sent events or a websocket, and use ETags for cheap refreshes.
 3. Maestro E2E flows (login → status → restart → still there).
-4. Real biometrics: replace the mock in `src/auth/biometrics.ts` with `expo-local-authentication`
+4. Real biometrics: replace the mock in `src/shared/lib/biometrics.ts` with `expo-local-authentication`
    (`hasHardwareAsync` + `isEnrolledAsync` → `isAvailable`, `authenticateAsync` → `authenticate`,
    mapping its errors to `not_recognised` / `cancelled` / `lockout`). That one file is the whole swap.
    The session token is already in `expo-secure-store`; with real biometrics I'd put it behind the
    same unlock (`requireAuthentication`).
-5. Real voice input: swap `src/voice/recognizer.ts` for on-device speech-to-text in a development
+5. Real voice input: swap `src/features/voice-control/model/recognizer.ts` for on-device speech-to-text in a development
    build (the parser and planner stay as they are). Then add a wake word ("Hey Rukh"), so the
    driver never has to touch the phone at all.
 6. Send the spoken minutes: add `minutes?` to the report op and the API, so "15 min late" reaches

@@ -1,10 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HttpError, NetworkError } from '../src/data/errors';
-import { storageKeys } from '../src/data/storageKeys';
-import type { Assignment, PendingOp } from '../src/domain/types';
-import { assignmentsReducer, initialAssignmentsState, type AssignmentsAction, type AssignmentsState } from '../src/state/assignmentsReducer';
-import { flushOutbox } from '../src/state/flushOutbox';
+import { HttpError, NetworkError } from '../src/shared/api/errors';
+import { storageKeys } from '../src/shared/lib/storage/keys';
+import { type Assignment, type AssignmentsAction, assignmentsReducer, type AssignmentsState, flushOutbox, initialAssignmentsState, type PendingOp } from '../src/entities/assignment/core';
 
 function job(id: string, extra: Partial<Assignment> = {}): Assignment {
   return {

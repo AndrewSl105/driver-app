@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shouldKeepAwake } from '../src/domain/keepAwake';
-import type { AssignmentStatus } from '../src/domain/types';
+import { shouldKeepAwake } from '../src/features/keep-awake/model/keepAwake';
+import type { AssignmentStatus } from '../src/entities/assignment/core';
 
 const STATUSES: (AssignmentStatus | null)[] = ['not_started', 'on_the_way', 'arrived_at_pickup', 'in_progress', 'completed', null];
 const SCREENS = ['job', 'list', 'other'] as const;
