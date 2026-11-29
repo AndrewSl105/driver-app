@@ -24,7 +24,7 @@ export function StateIcon({ name, size = 56, color }: { name: StateIconName; siz
   const stroke = { stroke: color, strokeWidth: W, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   const tint = { fill: color, fillOpacity: FILL };
   return (
-    <Svg width={size} height={size} viewBox="0 0 48 48" accessible={false}>
+    <Svg width={size} height={size} viewBox="0 0 48 48">
       {name === 'calendar' || name === 'calendar-check' ? (
         <>
           <Rect x={7} y={10} width={34} height={31} rx={7} {...tint} {...stroke} />
