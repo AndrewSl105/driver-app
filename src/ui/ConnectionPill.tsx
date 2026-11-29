@@ -18,11 +18,11 @@ const dotColor = (state: ConnectionState, colors: Colors) =>
  */
 export function ConnectionPill() {
   const { colors } = useTheme();
-  const { offline, outbox, lastSyncedAt } = useAssignments();
+  const { offline, outbox, lastSyncedAt, serverTrouble } = useAssignments();
   const toast = useToast();
   // Re-evaluates between polls, so a stalled sync turns the pill from Live to Syncing on its own.
   const now = useNow(SYNC_INTERVAL_MS / 3);
-  const input = { offline, outboxLength: outbox.length, lastSyncedAt };
+  const input = { offline, outboxLength: outbox.length, lastSyncedAt, serverTrouble };
   const state = connectionState(input, now);
   const dot = dotColor(state, colors);
 

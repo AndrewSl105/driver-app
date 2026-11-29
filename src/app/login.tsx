@@ -9,27 +9,36 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { biometrics } from '../auth/biometrics';
 import { initialLoginState, nextLoginStep, type LoginInput, type LoginState } from '../auth/loginFlow';
+import { DISPATCH_FALLBACK_PHONE } from '../data/config';
+import { userMessage } from '../data/errors';
 import { validateIdentifier } from '../domain/identifier';
+import { formatPhone } from '../domain/phone';
+import { actionCopy, callDispatchLabel, emptyCopy, formatMmSs, tryAgainIn } from '../domain/stateCopy';
 import { LoginError, useAuth } from '../state/AuthContext';
+import { dialDispatch } from '../ui/CallRow';
 import { Card, GhostButton, Txt } from '../ui/components';
+import { ErrorScreen, RouteErrorBoundary, useCountdownAnnouncements, useSecondsLeft } from '../ui/states';
 import { haptics } from '../ui/haptics';
+import { BusMark } from '../ui/icons/BusMark';
 import { FaceIdGlyph } from '../ui/icons/FaceIdGlyph';
 import { useToast } from '../ui/SheetHost';
-import { authMotion, easing, fonts, PANEL_OVERLAP, palettes, radius, space, useTheme } from '../ui/theme';
+import { authMotion, cardChrome, easing, fonts, PANEL_OVERLAP, radius, space, useTheme } from '../ui/theme';
 import { useShake } from '../ui/useShake';
 
 const DEMO = { identifier: 'driver@49x.test', password: 'shuttle123' };
-const DISPATCH_RESET = 'Ask dispatch to reset it: +49 30 1234 5678';
-/** The mark sits on a white square in both themes, so its navy is fixed. */
-const MARK_INK = palettes.day.brand;
+const DISPATCH_RESET = `Ask dispatch to reset it: ${formatPhone(DISPATCH_FALLBACK_PHONE)}`;
+
+export { RouteErrorBoundary as ErrorBoundary };
+
+/** The card grows or shrinks when the inline error line comes and goes. */
+const cardLayout = LinearTransition.duration(200);
 
 function greeting(d = new Date()): string {
   const h = d.getHours();
@@ -52,7 +61,8 @@ export default function LoginScreen() {
   const { session, locked, account } = auth;
   const toast = useToast();
 
-  const canUnlock = locked && !!session && !!account?.biometricEnabled;
+  // After "Sign in" on the session-expired sheet the driver chose the password: no Welcome back.
+  const canUnlock = locked && !!session && !!account?.biometricEnabled && !auth.passwordOnly;
   const [flow, setFlow] = useState<LoginState>(() => initialLoginState(canUnlock ? 'welcome' : 'password'));
   const flowRef = useRef(flow);
   const step = (input: LoginInput) => {
@@ -119,33 +129,18 @@ export default function LoginScreen() {
 
 // ---------------------------------------------------------------- shared chrome
 
-function BusMark() {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 24 24">
-      <Rect x={5} y={3.5} width={14} height={15} rx={3} fill="none" stroke={MARK_INK} strokeWidth={2} />
-      <Path d="M5 11h14" stroke={MARK_INK} strokeWidth={2} />
-      <Circle cx={8.5} cy={14.8} r={1.2} fill={MARK_INK} />
-      <Circle cx={15.5} cy={14.8} r={1.2} fill={MARK_INK} />
-      <Path d="M7.5 18.5v2M16.5 18.5v2" stroke={MARK_INK} strokeWidth={2} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-/** About a third of the screen: the mark, a big greeting and one line under it. */
+/**
+ * The mark, a big greeting and one line under it. No fixed height: it hugs its content on an 8 px
+ * rhythm (safe area + 8 · logo row 40 · 32 · title 38 · 8 · subtitle 22 · 32 visible + panel overlap).
+ */
 function LoginHeader({ title, sub, compact }: { title: string; sub: string; compact?: boolean }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   return (
-    <View
-      style={[
-        styles.header,
-        { backgroundColor: colors.headerBg, paddingTop: insets.top + space[5], minHeight: compact ? undefined : Math.round(height * 0.34) },
-      ]}
-    >
+    <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: insets.top + space[2] }]}>
       <View style={styles.markRow} accessible accessibilityLabel="Rukh for drivers">
         <View style={styles.markTile}>
-          <BusMark />
+          <BusMark size={30} />
         </View>
         <Text style={[styles.markText, { color: colors.onHeader }]}>Rukh · for drivers</Text>
       </View>
@@ -200,13 +195,15 @@ function PasswordForm({
   autoFocusPassword: boolean;
 }) {
   const { authenticate, signIn } = useAuth();
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const toast = useToast();
   const [password, setPassword] = useState('');
   const [reveal, setReveal] = useState(false);
   const [error, setError] = useState<{ text: string; field: 'id' | 'pw' | null } | null>(null);
   const [phase, setPhase] = useState<SubmitPhase>('idle');
   const [focused, setFocused] = useState<'id' | 'pw' | null>(null);
+  /** Too many attempts: sign-in is paused until then (epoch ms). */
+  const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const { shake, style: shakeStyle } = useShake();
 
@@ -240,7 +237,14 @@ function PasswordForm({
       await signIn(s, id);
     } catch (e) {
       setPhase('idle');
-      const err = e instanceof LoginError ? e : new LoginError('Something went wrong. Please try again.', 'other');
+      const err = e instanceof LoginError ? e : new LoginError(userMessage('unknown', { what: 'sign-in' }).title, 'other');
+      if (err.kind === 'rate_limited') {
+        setError(null);
+        setPassword('');
+        haptics.loginFailed();
+        setLockedUntil(Date.now() + (err.retryAfterSec ?? 300) * 1000);
+        return;
+      }
       fail(err.message, err.kind === 'credentials' ? 'pw' : null);
     }
   };
@@ -250,6 +254,8 @@ function PasswordForm({
     setPassword(DEMO.password);
     setError(null);
   };
+
+  if (lockedUntil !== null) return <LoginPaused until={lockedUntil} onDone={() => setLockedUntil(null)} />;
 
   const border = (which: 'id' | 'pw') =>
     error?.field === which ? colors.danger : focused === which ? colors.brand : colors.line;
@@ -274,7 +280,7 @@ function PasswordForm({
       }
     >
       <Animated.View style={shakeStyle}>
-        <Card style={styles.card}>
+        <Animated.View layout={cardLayout} style={[styles.card, { backgroundColor: colors.surface }, cardChrome(colors, scheme)]}>
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.inkMuted }]} nativeID="id-label">
               Phone or email
@@ -304,9 +310,19 @@ function PasswordForm({
           </View>
 
           <View style={[styles.field, { marginTop: space[4] }]}>
-            <Text style={[styles.label, { color: colors.inkMuted }]} nativeID="pw-label">
-              Password
-            </Text>
+            <View style={styles.labelRow}>
+              <Text style={[styles.label, { color: colors.inkMuted }]} nativeID="pw-label">
+                Password
+              </Text>
+              <Pressable
+                onPress={() => toast({ text: DISPATCH_RESET })}
+                style={styles.forgot}
+                accessibilityRole="button"
+                accessibilityHint="Shows who can reset your password"
+              >
+                <Text style={[styles.forgotText, { color: colors.accentSky }]}>Forgot password?</Text>
+              </Pressable>
+            </View>
             <View>
               <TextInput
                 ref={passwordRef}
@@ -342,25 +358,43 @@ function PasswordForm({
             </View>
           </View>
 
-          <View style={styles.errorBox}>
-            {error ? (
+          {/* Not rendered when empty: no reserved blank row at the bottom of the card. */}
+          {error ? (
+            <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.errorBox}>
               <Text style={[styles.error, { color: colors.danger }]} accessibilityRole="alert" accessibilityLiveRegion="assertive">
                 {error.text}
               </Text>
-            ) : null}
-          </View>
-        </Card>
+            </Animated.View>
+          ) : null}
+        </Animated.View>
       </Animated.View>
+    </LoginShell>
+  );
+}
 
-      <Pressable
-        onPress={() => toast({ text: DISPATCH_RESET })}
-        style={styles.forgot}
-        accessibilityRole="button"
-        accessibilityHint="Shows who can reset your password"
-        hitSlop={4}
-      >
-        <Text style={[styles.forgotText, { color: colors.accentSky }]}>Forgot password?</Text>
-      </Pressable>
+const announceLock = (sec: number) => {
+  const m = userMessage('rate_limited', { what: 'sign-in', lockFor: formatMmSs(sec) });
+  return `${m.title}. ${m.body}`;
+};
+
+/**
+ * Too many attempts: the form is replaced by a full-screen error with a live countdown. The ticking
+ * text is not a live region; screen readers hear the start and the end only.
+ */
+function LoginPaused({ until, onDone }: { until: number; onDone: () => void }) {
+  const left = useSecondsLeft(until) ?? 0;
+  const m = userMessage('rate_limited', { what: 'sign-in', lockFor: formatMmSs(left) });
+  useCountdownAnnouncements(until, left, announceLock, emptyCopy.signInAgainAvailable);
+  return (
+    <LoginShell title={greeting()} sub="Sign in to see today's jobs." actions={null}>
+      <ErrorScreen
+        icon="lock"
+        tone="danger"
+        title={m.title}
+        body={m.body}
+        primary={{ label: callDispatchLabel(formatPhone(DISPATCH_FALLBACK_PHONE)), onPress: () => dialDispatch(DISPATCH_FALLBACK_PHONE) }}
+        secondary={{ label: left > 0 ? tryAgainIn(left) : actionCopy.tryAgain, onPress: onDone, disabled: left > 0 }}
+      />
     </LoginShell>
   );
 }
@@ -467,12 +501,13 @@ function WelcomeBack({
 }
 
 const styles = StyleSheet.create({
-  header: { paddingHorizontal: space[6], paddingBottom: PANEL_OVERLAP + 26 },
-  markRow: { flexDirection: 'row', alignItems: 'center', gap: 10, opacity: 0.9 },
-  markTile: { width: 36, height: 36, borderRadius: 11, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
+  // 8 px rhythm; paddingBottom is 32 visible + the panel overlap (62).
+  header: { paddingHorizontal: space[6], paddingBottom: space[8] + PANEL_OVERLAP },
+  markRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], opacity: 0.92 },
+  markTile: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },
   markText: { fontFamily: fonts[700], fontSize: 15 },
-  greeting: { fontFamily: fonts[800], fontSize: 36, lineHeight: 40, letterSpacing: -0.8, marginTop: 26, marginBottom: 6 },
-  greetingCompact: { fontSize: 26, lineHeight: 30, marginTop: space[3], marginBottom: 0 },
+  greeting: { fontFamily: fonts[800], fontSize: 34, lineHeight: 38, letterSpacing: -0.8, marginTop: space[8], marginBottom: space[2] },
+  greetingCompact: { fontSize: 26, lineHeight: 30, marginTop: space[4], marginBottom: 0 },
   headerSub: { fontFamily: fonts[500], fontSize: 16, lineHeight: 22, opacity: 0.8 },
   panel: {
     flex: 1,
@@ -487,6 +522,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: 24, padding: 20 },
   field: { gap: 6 },
   label: { fontFamily: fonts[700], fontSize: 14, lineHeight: 18 },
+  labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   input: {
     minHeight: 58,
     borderRadius: radius.md,
@@ -497,10 +533,11 @@ const styles = StyleSheet.create({
   },
   inputWithEye: { paddingRight: 56 },
   eye: { position: 'absolute', right: 7, top: 7, width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  errorBox: { minHeight: 22, marginTop: 10 },
+  errorBox: { marginTop: 10 },
   error: { fontFamily: fonts[600], fontSize: 15, lineHeight: 20 },
-  forgot: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: space[1], marginTop: space[1] },
-  forgotText: { fontFamily: fonts[700], fontSize: 15 },
+  // 44 px touch target; the negative margins keep the row as tall as the 18 px label.
+  forgot: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space[2], marginVertical: -13, marginRight: -space[2] },
+  forgotText: { fontFamily: fonts[700], fontSize: 14, lineHeight: 18 },
   primary: { minHeight: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[4] },
   primaryText: { fontFamily: fonts[700], fontSize: 19, color: '#ffffff' },
   hint: { textAlign: 'center', fontFamily: fonts[500], fontSize: 13, lineHeight: 18, marginTop: space[2] },

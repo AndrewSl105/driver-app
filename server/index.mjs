@@ -3,6 +3,10 @@
 //
 //   node server/index.mjs [--port 4000] [--no-rebase]
 //   MOCK_DELAY_MS=600 MOCK_FAIL_RATE=0.3 node server/index.mjs   # simulate a bad network
+//
+// Debug failures (see README, "Empty & error states"):
+//   POST /debug/fail     { kind: '500' | '401' | '409' | '404' | '429' | 'off' | 'clear', times?: n }
+//   POST /debug/scenario { name: 'empty' | 'no-today' | 'all-done' }   (needs the driver's token)
 
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -45,14 +49,16 @@ function saveDb(db) {
   renameSync(tmp, DB_PATH); // atomic on the same filesystem
 }
 
-function resetDb() {
+/** `keepSessions`: the debug "Reset mock data" keeps drivers signed in (a restart with --reset doesn't). */
+function resetDb({ keepSessions = false } = {}) {
   const seed = JSON.parse(readFileSync(SEED_PATH, 'utf8'));
+  const previous = keepSessions && existsSync(DB_PATH) ? JSON.parse(readFileSync(DB_PATH, 'utf8')) : null;
   const db = {
     meta: { seededAt: new Date().toISOString(), scenario: 0 },
     users: seed.users,
     drivers: seed.drivers,
     dispatch: seed.dispatch,
-    sessions: {},
+    sessions: previous?.sessions ?? {},
     assignments: REBASE ? rebase(seed) : seed.assignments.map((a) => ({ ...a, start: { ...a.start, place: cleanPlace(a.start.place) } })),
   };
   saveDb(db);
@@ -184,6 +190,75 @@ function authDriver(db, req) {
 
 const publicAssignment = (a) => a; // hook for hiding server-only fields later
 
+// ---------------------------------------------------------------- debug failures (in memory)
+
+/** How many upcoming requests fail, per kind. 'off' drops the connection like a dead network. */
+const FAIL_KINDS = ['500', '401', '409', '429', 'off'];
+const failPlan = Object.fromEntries(FAIL_KINDS.map((k) => [k, 0]));
+const clearFailures = () => {
+  for (const k of FAIL_KINDS) failPlan[k] = 0;
+  loginAttempts.clear();
+};
+
+/** Wrong passwords per identifier. The 5th in a row pauses sign-in for 5 minutes (429). */
+const MAX_LOGIN_FAILURES = 5;
+const LOGIN_LOCK_MS = 5 * 60_000;
+const loginAttempts = new Map();
+
+const takeFailure = (kind) => {
+  if (failPlan[kind] <= 0) return false;
+  failPlan[kind] -= 1;
+  return true;
+};
+
+/** Dispatch hands the driver's next open job to another driver ('404': the job is gone for this driver). */
+function reassignNextJob(db, driverId) {
+  const next = db.assignments
+    .filter((a) => a.driverId === driverId && a.status !== 'completed')
+    .sort((a, b) => Date.parse(a.start.time) - Date.parse(b.start.time))[0];
+  if (!next) return null;
+  const other = db.drivers.find((d) => d.id !== driverId)?.id ?? 'drv-unassigned';
+  next.driverId = other;
+  next.updatedAt = nowIso(offsetOf(next.start.time));
+  return next;
+}
+
+const todayIn = (iso) => formatWithOffset(Date.now(), offsetOf(iso)).slice(0, 10);
+
+/** Reshape one driver's schedule so the empty states can be shown. Reset brings the seed back. */
+function applyScenario(db, driverId, name) {
+  const mine = (a) => a.driverId === driverId;
+  const isToday = (a) => a.start.time.slice(0, 10) === todayIn(a.start.time);
+  if (name === 'empty') {
+    db.assignments = db.assignments.filter((a) => !mine(a));
+    return true;
+  }
+  if (name === 'no-today') {
+    db.assignments = db.assignments.filter((a) => !(mine(a) && isToday(a)));
+    return true;
+  }
+  if (name === 'all-done') {
+    for (const a of db.assignments.filter((x) => mine(x) && isToday(x))) {
+      const day = a.start.time.slice(0, 10);
+      const off = offsetOf(a.start.time);
+      a.status = 'completed';
+      a.boarded = a.passengers;
+      a.acknowledgedVersion = a.version;
+      a.changes = [];
+      a.itinerary = a.itinerary.map((st) => ({ ...st, passedAt: `${day}T${st.time}:00${off}` }));
+      // On time: each step at its planned moment, completed exactly at the planned drop-off.
+      a.statusHistory = [
+        { status: 'on_the_way', at: shiftIso(a.start.time, -20 * 60_000) },
+        { status: 'arrived_at_pickup', at: shiftIso(a.start.time, -5 * 60_000) },
+        { status: 'in_progress', at: a.start.time },
+        { status: 'completed', at: a.end.time },
+      ];
+    }
+    return true;
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------- routes
 
 async function handle(req, res) {
@@ -197,12 +272,21 @@ async function handle(req, res) {
   if (method === 'POST' && path === '/auth/login') {
     const { identifier = '', password = '' } = await readBody(req);
     const id = String(identifier).trim().toLowerCase();
+    const key = normalizePhone(id);
+    const attempts = loginAttempts.get(key) ?? { count: 0, until: 0 };
+    const locked = (a) => json(res, 429, { error: 'too_many_attempts', retryAfterSec: Math.ceil((a.until - Date.now()) / 1000) });
+    if (attempts.until > Date.now()) return locked(attempts);
     const user = db.users.find(
       (u) => u.email.toLowerCase() === id || normalizePhone(u.phone) === normalizePhone(id),
     );
     if (!user || user.password !== password) {
+      const next = { count: attempts.until ? 1 : attempts.count + 1, until: 0 };
+      if (next.count >= MAX_LOGIN_FAILURES) next.until = Date.now() + LOGIN_LOCK_MS;
+      loginAttempts.set(key, next);
+      if (next.until) return locked(next);
       return json(res, 401, { error: 'invalid_credentials', message: 'Wrong phone/email or password.' });
     }
+    loginAttempts.delete(key);
     const token = randomUUID();
     db.sessions[token] = user.driverId;
     saveDb(db);
@@ -211,8 +295,29 @@ async function handle(req, res) {
   }
 
   if (method === 'POST' && path === '/debug/reset') {
-    const fresh = resetDb();
+    clearFailures();
+    const fresh = resetDb({ keepSessions: true });
     return json(res, 200, { ok: true, assignments: fresh.assignments.length });
+  }
+
+  if (method === 'POST' && path === '/debug/fail') {
+    const { kind, times } = await readBody(req);
+    if (kind === 'clear') {
+      clearFailures();
+      return json(res, 200, { ok: true, cleared: true });
+    }
+    if (kind === '404') {
+      const driverId = authDriver(db, req) ?? db.drivers[0]?.id;
+      const moved = reassignNextJob(db, driverId);
+      saveDb(db);
+      console.log(moved ? `  ⇄ ${moved.id} reassigned from ${driverId} to ${moved.driverId}` : '  ⇄ nothing to reassign');
+      return moved ? json(res, 200, { ok: true, reassigned: moved.id }) : json(res, 404, { error: 'no_open_assignment' });
+    }
+    if (!FAIL_KINDS.includes(kind)) return json(res, 400, { error: 'invalid_kind', kinds: [...FAIL_KINDS, '404', 'clear'] });
+    const n = Number.isInteger(times) && times >= 0 ? times : 1;
+    failPlan[kind] = n;
+    console.log(`  ✗ next ${n} request(s) fail with ${kind}`);
+    return json(res, 200, { ok: true, kind, times: n });
   }
 
   // Everything below needs a session.
@@ -222,6 +327,13 @@ async function handle(req, res) {
   if (method === 'GET' && path === '/assignments') {
     const list = db.assignments.filter((a) => a.driverId === driverId).map(publicAssignment);
     return json(res, 200, { assignments: list, serverTime: new Date().toISOString() });
+  }
+
+  if (method === 'POST' && path === '/debug/scenario') {
+    const { name } = await readBody(req);
+    if (!applyScenario(db, driverId, name)) return json(res, 400, { error: 'invalid_scenario' });
+    saveDb(db);
+    return json(res, 200, { ok: true, name });
   }
 
   if (method === 'POST' && path === '/debug/dispatcher-change') {
@@ -236,6 +348,8 @@ async function handle(req, res) {
     const a = db.assignments.find((x) => x.id === id && x.driverId === driverId);
     if (!a) return json(res, 404, { error: 'not_found' });
     const body = await readBody(req);
+    // Debug '409': dispatch already moved this job on; answer with its current state.
+    if (takeFailure('409')) return json(res, 409, { error: 'invalid_transition', assignment: a });
 
     switch (action) {
       case 'status': {
@@ -322,9 +436,22 @@ createServer(async (req, res) => {
 
   await new Promise((r) => setTimeout(r, DELAY_MS));
   const isDebug = req.url?.startsWith('/debug') || req.url?.startsWith('/health');
-  if (!isDebug && Math.random() < FAIL_RATE) {
+  if (!isDebug && (Math.random() < FAIL_RATE || takeFailure('off'))) {
     req.socket.destroy(); // looks like a dropped connection to the client
     return;
+  }
+  if (!isDebug) {
+    const isLogin = req.url?.startsWith('/auth/login');
+    let forced = null;
+    if (takeFailure('429')) forced = [429, { error: 'rate_limited', retryAfterSec: 30 }];
+    else if (takeFailure('500')) forced = [500, { error: 'server_error' }];
+    // A 401 on the login route would read as a wrong password, so it only hits signed-in requests.
+    else if (!isLogin && takeFailure('401')) forced = [401, { error: 'unauthorized' }];
+    if (forced) {
+      json(res, ...forced);
+      console.log(`${req.method} ${req.url} -> ${res.statusCode} (debug)`);
+      return;
+    }
   }
   try {
     await handle(req, res);

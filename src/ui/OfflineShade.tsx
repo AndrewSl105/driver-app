@@ -8,6 +8,8 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { userMessage } from '../data/errors';
+import { formatSyncTime } from '../domain/connection';
 import { useAssignments } from '../state/AssignmentsContext';
 import { shouldShowOfflineShade } from '../state/assignmentsReducer';
 import { haptics } from './haptics';
@@ -15,7 +17,7 @@ import { easing, fonts, motion, space, useTheme } from './theme';
 
 type Phase = { kind: 'hidden' } | { kind: 'offline'; peak: number } | { kind: 'back'; sent: number };
 
-const ShadeContext = createContext<{ phase: Phase; pending: number } | null>(null);
+const ShadeContext = createContext<{ phase: Phase; pending: number; savedAt: string | null; hasCache: boolean } | null>(null);
 
 /**
  * Decides when the "No signal" shade shows (see shouldShowOfflineShade) and when it turns green.
@@ -43,17 +45,20 @@ export function OfflineShadeProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [back]);
 
-  return <ShadeContext.Provider value={{ phase, pending }}>{children}</ShadeContext.Provider>;
+  const savedAt = state.lastSyncedAt ? formatSyncTime(state.lastSyncedAt) : null;
+  return <ShadeContext.Provider value={{ phase, pending, savedAt, hasCache: state.hasCache }}>{children}</ShadeContext.Provider>;
 }
 
 /** Rendered in the flow of each screen header, so it pushes content down and never covers controls. */
 export function OfflineShade() {
   const ctx = useContext(ShadeContext);
   if (!ctx || ctx.phase.kind === 'hidden') return null;
-  return <Shade phase={ctx.phase} pending={ctx.pending} />;
+  // Nothing saved yet: the list shows the full-screen "Can't reach dispatch" instead.
+  if (ctx.phase.kind === 'offline' && !ctx.hasCache) return null;
+  return <Shade phase={ctx.phase} pending={ctx.pending} savedAt={ctx.savedAt} />;
 }
 
-function Shade({ phase, pending }: { phase: Exclude<Phase, { kind: 'hidden' }>; pending: number }) {
+function Shade({ phase, pending, savedAt }: { phase: Exclude<Phase, { kind: 'hidden' }>; pending: number; savedAt: string | null }) {
   const { colors, scheme } = useTheme();
   // White passes 4.5:1 on the Day danger/success; the brighter Night ones need the dark ink instead.
   const fg = { color: scheme === 'day' ? WHITE : colors.onWarn };
@@ -83,12 +88,13 @@ function Shade({ phase, pending }: { phase: Exclude<Phase, { kind: 'hidden' }>; 
   }, [ok, shown]);
   const drop = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: -24 * (1 - shown.get()) }] }));
 
-  const title = ok ? 'Back online' : 'No signal';
+  const offline = userMessage('offline', { hasCache: true, savedAt: savedAt ?? undefined, pending });
+  const title = ok ? 'Back online' : offline.title;
   const body = ok
     ? phase.sent > 0
       ? `${phase.sent} update${phase.sent > 1 ? 's' : ''} sent to dispatch`
       : 'Connected to dispatch again'
-    : 'Saved on this phone · will send when back online';
+    : offline.body;
 
   return (
     <Animated.View

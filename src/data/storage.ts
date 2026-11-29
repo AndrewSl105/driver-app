@@ -1,20 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Assignment, PendingOp, Session } from '../domain/types';
+import { storageKeys } from './storageKeys';
 
-/**
- * Versioned keys: bump SCHEMA if the stored shape changes, old data is then ignored
- * instead of crashing the app on startup.
- */
-const SCHEMA = 'v1';
-const keys = {
-  session: `driver-app/${SCHEMA}/session`,
-  // Per driver, so a pending update is never sent under another driver's account,
-  // and a driver who logs out with unsynced updates gets them back on the next login.
-  assignments: (driverId: string) => `driver-app/${SCHEMA}/${driverId}/assignments`,
-  theme: `driver-app/${SCHEMA}/theme`,
-  speakReplies: `driver-app/${SCHEMA}/voice-speak-replies`,
-  account: (driverId: string) => `driver-app/${SCHEMA}/${driverId}/account`,
-};
+const keys = storageKeys;
 
 /** Per driver: how they signed in last and their (simulated) Face ID choice. */
 export interface AccountPrefs {

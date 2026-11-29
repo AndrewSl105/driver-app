@@ -298,15 +298,17 @@ server/
 src/
   app/             screens (Expo Router): login, index (list), assignment/[id]
   domain/          pure TS: types, status machine, schedule/time, itinerary, navigation, reports, login validation
-  state/           AuthContext, AssignmentsContext (sync engine), assignmentsReducer (pure)
-  data/            api client (typed errors), storage, config
+  state/           AuthContext, AssignmentsContext (sync engine), assignmentsReducer + flushOutbox (pure)
+  data/            api client, errors (one error model: classify + userMessage + backoff), storage, config
   auth/            biometrics (simulated Face ID seam), loginFlow (pure)
   voice/           recognizer (simulated STT seam), parseCommand + voicePlan (pure, tested)
   ui/              theme + tokens, components, SheetHost (sheets, toasts, popups), SlideToConfirm,
                    VoiceBar, VoiceSheet, VoiceWaveform, FaceIdModal, AuthPrompts,
                    NowCard, StopsList, DispatchPanel (ReportTile, BreakdownSlide, CallRow, ReportPopup), icons/,
-                   ChangeAlert, BoardingDialog, DiffHighlight, OfflineShade, ItineraryTimeline, DispatchPanel, haptics
-tests/             unit tests for domain + reducer
+                   ChangeAlert, BoardingDialog, DiffHighlight, OfflineShade, ItineraryTimeline, DispatchPanel, haptics,
+                   SessionExpiredSheet, states/ (EmptyState, ErrorScreen, SectionEmpty, SkeletonList, InlineBanner,
+                   AppErrorBoundary)
+tests/             unit tests for domain, reducer, outbox flush and the error model
 ```
 
 ## Mock API
@@ -320,14 +322,105 @@ tests/             unit tests for domain + reducer
 | POST | `/assignments/:id/stops` | `{ index, at }`, in order and only while in progress; a retry returns 200 |
 | POST | `/assignments/:id/reports` | `{ reportId, code, at }`, idempotent by `reportId` |
 | POST | `/debug/dispatcher-change` | changes the driver's next open job |
-| POST | `/debug/reset` | re-seed |
+| POST | `/debug/reset` | re-seed; keeps sessions; clears debug failures and sign-in lockouts |
+| POST | `/debug/fail` | `{ kind, times? }` makes the next requests fail, see "Empty & error states" |
+| POST | `/debug/scenario` | `{ name: 'empty' \| 'no-today' \| 'all-done' }` reshapes the driver's schedule (needs the token) |
+
+Wrong passwords: the 5th in a row for one identifier pauses sign-in for 5 minutes (`429 { retryAfterSec }`).
+
+## Empty & error states
+
+Visual reference: "Empty and error states" (15 states in 5 groups, each with its pattern named).
+
+### Principles
+
+1. **Never blank, never raw.** No empty white screen, no "Error 500", no stack trace, no `[object Object]`.
+2. **Every state answers three questions:** what happened, **is my work safe**, and what do I do now (at least one action).
+3. **Keep data visible.** With a cached schedule we show it, dimmed to 72 %, and state the time of the saved copy once. A full-screen error is only for when there is **nothing** to show.
+4. **Match loudness to impact.** Red means the driver can't proceed. Yellow means check this, or something is degraded. Muted means simply empty. Green is a good empty ("all done").
+5. **Retry automatically** with backoff (5 s → 15 s → 30 s → 60 s, capped), and still offer a manual retry and a human (Call dispatch).
+6. **Speak driver language:** "Can't reach dispatch", not "Network request failed".
+
+### One error model
+
+`src/data/errors.ts` is pure and unit-tested.
+
+- `classify(err)` maps anything thrown to `offline · server · unauthorized · conflict · not_found · validation · rate_limited · unknown`.
+- `userMessage(kind, ctx)` returns the `{ title, body }` every surface shows. No component writes its own error strings; empty-state copy lives in `src/domain/stateCopy.ts`.
+- `api.request` keeps the status even when the body isn't JSON, so an unreadable reply classifies as `server`.
+
+What a failed **update** does (`src/state/flushOutbox.ts`):
+
+| Kind | The queued update | The driver sees |
+| --- | --- | --- |
+| offline, server (5xx), rate_limited | kept; the flush stops and the sync loop retries with backoff | shade or yellow banner |
+| unauthorized (401) | kept; sync pauses | "Please sign in again" sheet |
+| not_found (404) | it and every other op for that job are dropped and logged | "This job was reassigned" |
+| conflict (409), validation, unknown | dropped with the ops built on it; the server's copy is applied | one-line toast |
+
+> Change in outbox behaviour: before this pass, a 5xx on an update counted as a rejection and dropped the op. Now it is retried like a lost connection, so "Your updates are saved on this phone" is true. Nothing else about storage or sync changed.
+
+On the login route a 401 means a wrong password, so login classifies its own failures (`loginError` in AuthContext).
+
+### Patterns (`src/ui/states/`)
+
+| Pattern | Component | When |
+| --- | --- | --- |
+| Empty state (list) | `EmptyState` | nothing to show, nothing wrong |
+| Section empty | `SectionEmpty` | one day or zone is empty but the screen isn't |
+| Success empty | `EmptyState variant="success"` | everything done |
+| Skeleton | `SkeletonList` | first load with no cache |
+| Full-screen error | `ErrorScreen` | an error **and** no data to show |
+| Inline banner | `InlineBanner tone="warn" \| "danger" \| "info"` | a degraded state while data stays usable |
+| Toast | `useToast` (SheetHost) | a one-line outcome after an action (409) |
+| Blocking sheet | SheetHost, `SessionExpiredSheet` | the driver must act before continuing (401) |
+| Error boundary | `AppErrorBoundary` + each route's `ErrorBoundary` | a render crash |
+
+Shared visual rules:
+
+- Art is a 108 px rounded square (radius 34) with a 56 px icon, tinted by tone: `surface`, `dangerSoft`, `warnSoft`, `successSoft` or `skySoft`.
+- Title is 22/800; body is 15/500 muted, max width 300.
+- Actions are full width and 56 px: one primary and an optional secondary.
+- An optional green safety chip, e.g. "✓ 2 updates saved · they’ll send after sign-in".
+- Icons (`src/ui/icons/StateIcons.tsx`): calendar, calendar-check, cloud-off, server, lock, swap-document, dotted route, warning triangle, pin-off.
+
+Accessibility:
+
+- Error titles are `accessibilityRole="alert"`. Banners and toasts are announced once.
+- Countdowns are announced at their start and end only; the ticking text is never a live region.
+- No title has `numberOfLines`, so 130 % text wraps instead of truncating.
+
+### How to trigger each state
+
+Open **Debug · simulate dispatch** at the bottom of My assignments. It holds the chips under "Empty & error states", the "Simulate offline" switch and **Reset mock data**, which undoes every scenario. The same failures are available over HTTP with `curl -X POST localhost:4000/debug/fail -H 'Content-Type: application/json' -d '{"kind":"500","times":3}'`.
+
+| # | State | How |
+| --- | --- | --- |
+| 1 | No jobs at all | chip **No jobs at all** (`/debug/scenario {name:"empty"}`) |
+| 2 | Nothing today, jobs later | chip **Nothing today** |
+| 3 | All done today | chip **All done today** |
+| 4 | Job without stops | open the 00:15 Riverside Depot transfer (only pickup + drop-off) and start the trip: the Stops zone shows "Direct transfer" |
+| 5 | Offline, no cache | chip **First launch, offline** (forgets the saved schedule, keeps the outbox); turn "Simulate offline" off to recover |
+| 6 | Offline with cache | switch **Simulate offline** (the shade appears after 2 failed syncs, or at once with a queued update) |
+| 7 | Server error 5xx | chip **Server error ×3 (500)**: yellow banner, automatic retries after 5 s and 15 s fail too, the one after 30 s recovers |
+| 8 | Slow first load | chip **Slow first load** (the next request waits 12 s) |
+| 9 | Job reassigned | chip **Reassign next job in 10 s (404)**, then open the next job and wait for the next sync, or slide a status |
+| 10 | Status rejected (409) | chip **Next update rejected (409)**, then open a job and slide its status |
+| 11 | Maps can't open | chip **Maps can’t open**, then on a job tap **Navigate to pickup** and pick an app |
+| 12 | Session expired (401) | chip **Session expires (401)**. To see the safety chip: turn on Simulate offline, queue an update (slide a status), tap **Session expires (401)**, then turn Simulate offline off; the flush hits the 401. **Use Face ID** shows when Face ID unlock is on |
+| 13 | Wrong password | log out, type a wrong password: the identifier you typed stays |
+| 14 | Too many attempts | 5 wrong passwords in a row. To lift the pause: `curl -X POST localhost:4000/debug/fail -d '{"kind":"clear"}' -H 'Content-Type: application/json'` (or restart the mock server), then reload the app, since its countdown runs on its own |
+| 15 | Render crash | chip **Crash this screen**, then **Reload the app** |
+
+Other kinds: `{"kind":"429"}` (rate limit, shown like a server problem outside sign-in), `{"kind":"off","times":3}` (drop the connection), `{"kind":"clear"}`.
+
+"Job without stops" here means no stops *between* pickup and drop-off. The itinerary always carries those two, and the trip flow runs on them.
 
 ## Left out (for now)
 
 - Free-text reports and photos (e.g. of a breakdown). The one-tap codes cover the common cases.
 - Real push notifications for dispatcher changes. Polling every 15 s stands in for them.
-- Cancellation or reassignment of a job by dispatch (the "not found" state exists, but there's no dedicated UI).
-- Token expiry or refresh beyond "401 → log out", i18n, and E2E tests on a device.
+- A real token refresh: a 401 asks the driver to sign in again (or, simulated, re-uses the session after Face ID). i18n, and E2E tests on a device.
 - DST: the rebase uses a fixed UTC offset per job, which is fine for the demo window.
 
 ## What I'd do next

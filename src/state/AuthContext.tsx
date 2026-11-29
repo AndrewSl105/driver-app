@@ -1,16 +1,36 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, HttpError, NetworkError, setSimulateOffline } from '../data/api';
+import { api, setSimulateOffline } from '../data/api';
+import { classify, HttpError, retryAfterSec, toastLine, userMessage } from '../data/errors';
 import { storage, type AccountPrefs } from '../data/storage';
 import type { Session } from '../domain/types';
 
-/** Why a password login failed: the screen highlights the password field only for `credentials`. */
+/**
+ * Why a password login failed: the screen highlights the password field only for `credentials`, and
+ * swaps the form for the "Too many attempts" screen on `rate_limited`. The message comes from userMessage.
+ */
 export class LoginError extends Error {
   constructor(
     message: string,
-    readonly kind: 'credentials' | 'network' | 'other',
+    readonly kind: 'credentials' | 'network' | 'rate_limited' | 'other',
+    /** rate_limited: seconds until sign-in is allowed again. */
+    readonly retryAfterSec: number | null = null,
   ) {
     super(message);
   }
+}
+
+/** On the login route a 401 means "wrong password", not "session expired". */
+export function loginError(err: unknown): LoginError {
+  const kind = classify(err);
+  const code = err instanceof HttpError ? err.body.error : undefined;
+  if (kind === 'unauthorized' || kind === 'validation' || code === 'invalid_credentials') {
+    return new LoginError(userMessage('validation', { what: 'sign-in' }).title, 'credentials');
+  }
+  if (kind === 'rate_limited') {
+    return new LoginError(userMessage('rate_limited', { what: 'sign-in' }).title, 'rate_limited', retryAfterSec(err) ?? 300);
+  }
+  if (kind === 'offline') return new LoginError(toastLine(userMessage('offline', { what: 'sign-in' })), 'network');
+  return new LoginError(toastLine(userMessage(kind === 'server' ? 'server' : 'unknown', { what: 'sign-in' })), 'other');
 }
 
 /** Shown once by the signed-in tree right after it mounts (its SheetHost is a fresh one). */
@@ -40,6 +60,22 @@ interface AuthValue {
   markBiometricOffered: () => Promise<void>;
   postLogin: PostLogin;
   consumePostLogin: () => void;
+  /**
+   * The server stopped accepting the token (401). The signed-in tree stays mounted under a blocking
+   * "Please sign in again" sheet; sync pauses; the outbox stays on disk, per driver, and flushes after sign-in.
+   */
+  sessionExpired: boolean;
+  expireSession: () => void;
+  /** Face ID was used to renew this expired session once: if it failed, only the password is offered. */
+  renewTried: boolean;
+  /** After a (simulated) Face ID scan: try the saved session again. */
+  resumeSession: () => void;
+  /** "Sign in" on the expired sheet: the password form, identifier filled in. */
+  reauthenticate: () => void;
+  /** A sync succeeded: a Face ID renewal worked, so Face ID may be offered again next time. */
+  confirmSession: () => void;
+  /** Login screen: skip Welcome back (Face ID) and show the password form. */
+  passwordOnly: boolean;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -51,6 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<AccountPrefs | null>(null);
   const [locked, setLocked] = useState(false);
   const [postLogin, setPostLogin] = useState<PostLogin>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [renewTried, setRenewTried] = useState(false);
+  const [passwordOnly, setPasswordOnly] = useState(false);
   const accountRef = useRef(account);
   const sessionRef = useRef(session);
   useEffect(() => {
@@ -82,9 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       return await api.login(identifier, password);
     } catch (err) {
-      if (err instanceof HttpError && err.status === 401) throw new LoginError('Wrong phone/email or password.', 'credentials');
-      if (err instanceof NetworkError) throw new LoginError("Can't reach the server. Check your connection and try again.", 'network');
-      throw new LoginError('Something went wrong. Please try again.', 'other');
+      throw loginError(err);
     }
   }, []);
 
@@ -94,6 +131,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await Promise.all([storage.saveSession(s), storage.saveAccount(s.driver.id, prefs)]);
     setAccount(prefs);
     setLocked(false);
+    setSessionExpired(false);
+    setRenewTried(false);
+    setPasswordOnly(false);
     setPostLogin('password');
     setSession(s);
   }, []);
@@ -102,6 +142,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSimulateOffline(false); // otherwise the debug switch would make logging back in impossible
     await storage.clearSession();
     setLocked(false);
+    setSessionExpired(false);
+    setRenewTried(false);
+    setPasswordOnly(false);
     setAccount(null);
     setSession(null);
   }, []);
@@ -110,12 +153,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!sessionRef.current) return;
     setSimulateOffline(false);
     setPostLogin(null);
+    setPasswordOnly(false);
     setLocked(true);
   }, []);
 
   const unlock = useCallback(() => {
     setPostLogin('unlocked');
     setLocked(false);
+    setPasswordOnly(false);
+  }, []);
+
+  const expireSession = useCallback(() => {
+    if (!sessionRef.current) return;
+    setSessionExpired(true);
+  }, []);
+
+  const resumeSession = useCallback(() => {
+    setRenewTried(true);
+    setSessionExpired(false);
+  }, []);
+
+  const confirmSession = useCallback(() => setRenewTried(false), []);
+
+  // Back to the login route with the identifier filled in. The cached schedule and the outbox stay
+  // on disk under this driver's id; signIn() remounts the signed-in tree, which hydrates and flushes them.
+  const reauthenticate = useCallback(() => {
+    if (!sessionRef.current) return;
+    setSimulateOffline(false);
+    setPostLogin(null);
+    setPasswordOnly(true);
+    setLocked(true);
   }, []);
 
   const switchAccount = useCallback(async () => {
@@ -142,8 +209,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       markBiometricOffered,
       postLogin,
       consumePostLogin,
+      sessionExpired,
+      expireSession,
+      renewTried,
+      resumeSession,
+      reauthenticate,
+      confirmSession,
+      passwordOnly,
     }),
-    [session, locked, account, authenticate, signIn, logout, lock, unlock, switchAccount, setBiometricEnabled, markBiometricOffered, postLogin, consumePostLogin],
+    [
+      session,
+      locked,
+      account,
+      authenticate,
+      signIn,
+      logout,
+      lock,
+      unlock,
+      switchAccount,
+      setBiometricEnabled,
+      markBiometricOffered,
+      postLogin,
+      consumePostLogin,
+      sessionExpired,
+      expireSession,
+      renewTried,
+      resumeSession,
+      reauthenticate,
+      confirmSession,
+      passwordOnly,
+    ],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

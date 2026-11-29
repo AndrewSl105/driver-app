@@ -16,10 +16,13 @@ export interface ConnectionInput {
   offline: boolean;
   outboxLength: number;
   lastSyncedAt: string | null;
+  /** Dispatch answered with a server error: reachable, but not synced. */
+  serverTrouble?: boolean;
 }
 
-export function connectionState({ offline, outboxLength, lastSyncedAt }: ConnectionInput, nowMs: number): ConnectionState {
+export function connectionState({ offline, outboxLength, lastSyncedAt, serverTrouble }: ConnectionInput, nowMs: number): ConnectionState {
   if (offline) return 'offline';
+  if (serverTrouble) return 'syncing';
   if (outboxLength > 0) return 'syncing';
   if (!lastSyncedAt) return 'syncing';
   const at = Date.parse(lastSyncedAt);

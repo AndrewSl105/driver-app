@@ -41,6 +41,8 @@ export interface Colors {
   /** Text on warnSoft, if any. */
   warnInk: string;
   dangerSoft: string;
+  /** Soft ground for neutral information (info banners, the sky-toned state art). */
+  skySoft: string;
   /** A filled danger area that carries white text in both themes (the reported-breakdown track). */
   dangerFill: string;
   /** The current job's filled card. */
@@ -95,6 +97,7 @@ const day: Colors = {
   warnSoft: '#fff3cc',
   warnInk: '#8a5a00',
   dangerSoft: '#fbe6e6',
+  skySoft: '#e3efff',
   dangerFill: '#c93434',
   heroBg: '#0f1f5c',
   ...heroShared,
@@ -129,6 +132,7 @@ const night: Colors = {
   warnSoft: '#2b2306',
   warnInk: '#ffd27a',
   dangerSoft: '#2e1416',
+  skySoft: '#0e2238',
   dangerFill: '#c93434',
   heroBg: '#14204f',
   ...heroShared,
@@ -318,6 +322,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [scheme, preference, setPreference, ready],
   );
   return createElement(ThemeContext.Provider, { value }, children);
+}
+
+/** For the crash screen, which may render outside ThemeProvider: falls back to the system scheme. */
+export function useThemeOptional(): { colors: Colors; scheme: Scheme } {
+  const ctx = useContext(ThemeContext);
+  const system = useColorScheme();
+  if (ctx) return ctx;
+  const scheme: Scheme = system === 'dark' ? 'night' : 'day';
+  return { colors: palettes[scheme], scheme };
 }
 
 export function useTheme(): ThemeValue {

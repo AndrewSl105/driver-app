@@ -19,7 +19,9 @@ import { ChangeAlert } from '../ui/ChangeAlert';
 import { FaceIdModal } from '../ui/FaceIdModal';
 import { NoticeToasts } from '../ui/NoticeToasts';
 import { OfflineShadeProvider } from '../ui/OfflineShade';
+import { SessionExpiredPrompt } from '../ui/SessionExpiredSheet';
 import { SheetHost } from '../ui/SheetHost';
+import { AppErrorBoundary } from '../ui/states';
 import { ThemeProvider, useTheme } from '../ui/theme';
 import { installPointerCaptureGuard } from '../ui/webPointerCapture';
 
@@ -41,20 +43,23 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <ThemeProvider>
-          <AuthProvider>
-            <Navigator fontsReady={fontsLoaded || !!fontError} />
-            {/* Simulated Face ID prompt: above every sheet and both navigation trees. */}
-            <FaceIdModal />
-          </AuthProvider>
-        </ThemeProvider>
+        {/* A render crash anywhere below, providers included: the crash screen, never a red box. */}
+        <AppErrorBoundary systemFont={!fontsLoaded}>
+          <ThemeProvider>
+            <AuthProvider>
+              <Navigator fontsReady={fontsLoaded || !!fontError} />
+              {/* Simulated Face ID prompt: above every sheet and both navigation trees. */}
+              <FaceIdModal />
+            </AuthProvider>
+          </ThemeProvider>
+        </AppErrorBoundary>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
 
 function Navigator({ fontsReady }: { fontsReady: boolean }) {
-  const { session, locked, logout } = useAuth();
+  const { session, locked, sessionExpired, expireSession, confirmSession } = useAuth();
   const { colors, ready: themeReady } = useTheme();
   const ready = fontsReady && themeReady && session !== undefined;
   // A locked session (simulated Face ID on) stays on the login route: the list never renders underneath.
@@ -105,13 +110,15 @@ function Navigator({ fontsReady }: { fontsReady: boolean }) {
 
   // Keyed by driver: switching accounts starts from that driver's own cached data and outbox.
   return chrome(
-    <AssignmentsProvider key={session.driver.id} session={session} onUnauthorized={logout}>
+    // A 401 doesn't log out: the tree stays, sync pauses and a blocking sheet asks to sign in again.
+    <AssignmentsProvider key={session.driver.id} session={session} onUnauthorized={expireSession} onAuthorized={confirmSession} paused={sessionExpired}>
       <OfflineShadeProvider>
         <SheetHost>
           {stack}
           <ChangeAlert />
           <NoticeToasts />
           <AuthPrompts />
+          <SessionExpiredPrompt />
         </SheetHost>
       </OfflineShadeProvider>
     </AssignmentsProvider>,

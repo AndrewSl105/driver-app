@@ -31,3 +31,5 @@ export const REQUEST_TIMEOUT_MS = 8_000;
 export { SYNC_INTERVAL_MS } from '../domain/connection';
 /** Debug tools (dispatcher simulation, reset). On by default because this is a mock app. */
 export const DEBUG_TOOLS = process.env.EXPO_PUBLIC_DEBUG_TOOLS !== 'false';
+/** Dispatch's number before anyone is signed in (the login screen). Signed in, the session's contact wins. */
+export const DISPATCH_FALLBACK_PHONE = '+4930123456789';

@@ -2,15 +2,18 @@ import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { userMessage } from '../../data/errors';
+import { formatSyncTime } from '../../domain/connection';
 import { durationMinutes, endDayOffset, formatDuration, parseWallClock } from '../../domain/schedule';
+import { actionCopy, emptyCopy, jobPhrase } from '../../domain/stateCopy';
 import { advanceBlockedReason, NEXT_ACTION_LABEL, nextStatus, STATUS_LABEL } from '../../domain/status';
 import type { ReportCode } from '../../domain/types';
 import { useAssignment, useAssignments } from '../../state/AssignmentsContext';
 import { useAuth } from '../../state/AuthContext';
 import { BOARDING_SHEET_ID, BOARDING_SHEET_PRIORITY, BoardingSheet } from '../../ui/BoardingDialog';
+import { dialDispatch } from '../../ui/CallRow';
 import {
   Card,
-  EmptyState,
   panelStyle,
   SectionLabel,
   StatusProgress,
@@ -33,7 +36,10 @@ import { recentChanges } from '../../ui/recentChanges';
 import { useSheet } from '../../ui/SheetHost';
 import { SlideToConfirm } from '../../ui/SlideToConfirm';
 import { VehicleCard } from '../../ui/VehicleCard';
+import { ErrorScreen, RouteErrorBoundary, SectionEmpty, SkeletonList } from '../../ui/states';
 import { fonts, space, useTheme } from '../../ui/theme';
+
+export { RouteErrorBoundary as ErrorBoundary };
 
 const BLOCK_MESSAGE = {
   needs_ack: 'Confirm the dispatch change first',
@@ -44,7 +50,7 @@ export default function AssignmentDetailsScreen() {
   const { id, voice } = useLocalSearchParams<{ id: string; voice?: string }>();
   const router = useRouter();
   const assignment = useAssignment(id);
-  const { assignments, hydrated, outbox, advanceStatus, checkInStop, undoCheckIn, sendReport, cancelReport } = useAssignments();
+  const { assignments, hydrated, outbox, removed, advanceStatus, checkInStop, undoCheckIn, sendReport, cancelReport } = useAssignments();
   const focused = useIsFocused();
   // Completed from this screen: keep the trip layout with the success state instead of switching away.
   const [completedHere, setCompletedHere] = useState(false);
@@ -179,14 +185,32 @@ export default function AssignmentDetailsScreen() {
   const barSpace = (voiceBarH ?? VOICE_BAR_ESTIMATE + insets.bottom) + space[4];
 
   if (!assignment) {
+    // Reassigned or removed by dispatch (a 404 on an update, or gone from the latest list): say what
+    // changed and take the driver back. Its queued updates were dropped and logged by the provider.
+    const gone = id ? removed[id] : undefined;
+    const m = userMessage('not_found', gone ? { what: jobPhrase(gone), at: formatSyncTime(gone.at) } : {});
+    const phone = session?.dispatch.phone;
+    const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
     return (
       <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
-        <JobHeader title={hydrated ? 'Not found' : 'Loading…'} />
+        <JobHeader title={gone?.client ?? 'Job'} />
         <View style={[panelStyle(colors.bg), styles.panel]}>
-          <EmptyState
-            title={hydrated ? 'Assignment not found' : 'Loading…'}
-            body={hydrated ? 'It may have been removed or reassigned by dispatch.' : undefined}
-          />
+          {hydrated ? (
+            <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: insets.bottom + space[6] }]}>
+              <ErrorScreen
+                icon="swap-document"
+                tone="warn"
+                title={m.title}
+                body={m.body}
+                primary={{ label: actionCopy.backToList, onPress: back }}
+                secondary={phone ? { label: actionCopy.callDispatch, onPress: () => dialDispatch(phone) } : undefined}
+              />
+            </ScrollView>
+          ) : (
+            <View style={styles.content}>
+              <SkeletonList count={2} />
+            </View>
+          )}
         </View>
       </View>
     );
@@ -247,8 +271,18 @@ export default function AssignmentDetailsScreen() {
               onComplete={completeTrip}
             />
 
-            <ZoneLabel left="Stops" right={`${passedCount} of ${a.itinerary.length} done`} />
-            <StopsList assignment={a} flash={flash} />
+            {/* The itinerary always holds pickup and drop-off; with nothing between them it's a direct transfer. */}
+            {a.itinerary.length <= 2 ? (
+              <>
+                <ZoneLabel left="Stops" />
+                <SectionEmpty icon="route" title={emptyCopy.directTransfer.title} text={emptyCopy.directTransfer.body} />
+              </>
+            ) : (
+              <>
+                <ZoneLabel left="Stops" right={`${passedCount} of ${a.itinerary.length} done`} />
+                <StopsList assignment={a} flash={flash} />
+              </>
+            )}
 
             <ZoneLabel left="Need help?" right="Dispatch sees it instantly" />
             <DispatchPanel

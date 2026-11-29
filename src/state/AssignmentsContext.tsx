@@ -11,13 +11,15 @@ import {
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
-import { api, HttpError, isSimulatingOffline, NetworkError, setSimulateOffline } from '../data/api';
+import { api, isSimulatingOffline, setSimulateOffline } from '../data/api';
 import { SYNC_INTERVAL_MS } from '../data/config';
+import { backoffMs, classify } from '../data/errors';
 import { storage } from '../data/storage';
 import { canCheckIn } from '../domain/itinerary';
 import { advanceBlockedReason, canTransition, hasUnacknowledgedChange } from '../domain/status';
 import type { Assignment, AssignmentStatus, PendingOp, ReportCode, Session } from '../domain/types';
 import { applyOutbox, assignmentsReducer, initialAssignmentsState, type AssignmentsState } from './assignmentsReducer';
+import { flushOutbox, type FlushOutcome } from './flushOutbox';
 
 interface AssignmentsValue extends AssignmentsState {
   /** Server state with pending driver actions applied: what the UI shows. */
@@ -34,6 +36,12 @@ interface AssignmentsValue extends AssignmentsState {
   /** Withdraw a report: dropped from the queue if still queued, otherwise "dispatch, ignore it". */
   cancelReport: (id: string, reportId: string) => void;
   dismissNotice: () => void;
+  /** A confirmed copy of the schedule is on this phone (possibly empty): the list never needs a full-screen error. */
+  hasCache: boolean;
+  /** When the next automatic sync runs after a failure (epoch ms), for "Retrying in 12 s"; null when healthy. */
+  nextRetryAt: number | null;
+  /** Debug "first launch": forget the saved schedule, keep the outbox. */
+  forgetCache: () => void;
   /** Debug: every non-debug request fails as if the phone had no signal. */
   simulateOffline: boolean;
   setSimulateOffline: (on: boolean) => void;
@@ -41,23 +49,21 @@ interface AssignmentsValue extends AssignmentsState {
 
 const AssignmentsContext = createContext<AssignmentsValue | null>(null);
 
-const REJECTION_MESSAGE: Record<string, string> = {
-  invalid_transition: 'Status was already changed elsewhere. Showing the latest from dispatch.',
-  needs_ack: 'Dispatch changed this job before your update arrived. Confirm the change, then update the status again.',
-  invalid_stop: 'A stop check-in could not be saved. Showing the latest from dispatch.',
-};
-
 let opCounter = 0;
 const newOpId = () => `op-${Date.now().toString(36)}-${(opCounter++).toString(36)}`;
 
 interface Props {
   session: Session;
-  /** Called when the server no longer accepts the token. */
+  /** Called when the server no longer accepts the token. The outbox stays on disk for the next sign-in. */
   onUnauthorized: () => void;
+  /** The session expired: no requests until the driver signs in again (the outbox waits). */
+  paused?: boolean;
+  /** A sync went through: the server accepts this session. */
+  onAuthorized?: () => void;
   children: ReactNode;
 }
 
-export function AssignmentsProvider({ session, onUnauthorized, children }: Props) {
+export function AssignmentsProvider({ session, onUnauthorized, onAuthorized, paused = false, children }: Props) {
   const [state, dispatch] = useReducer(assignmentsReducer, initialAssignmentsState);
   const driverId = session.driver.id;
   const token = session.token;
@@ -98,88 +104,116 @@ export function AssignmentsProvider({ session, onUnauthorized, children }: Props
     writeChain.current = writeChain.current.then(() => storage.saveAssignments(driverId, snap)).catch(() => {});
   }, [driverId, state.hydrated, state.server, state.outbox, state.lastSyncedAt]);
 
-  const handleError = useCallback(
-    (err: unknown): 'network' | 'auth' | 'other' => {
-      if (err instanceof NetworkError) {
-        dispatch({ type: 'network_failed' });
-        return 'network';
-      }
-      if (err instanceof HttpError && err.status === 401) {
-        onUnauthorized();
-        return 'auth';
-      }
-      return 'other';
-    },
-    [onUnauthorized],
-  );
-
-  // ---- send queued actions, oldest first; stop at the first network failure and retry later
-  const flush = useCallback(async () => {
-    if (flushing.current) return;
+  // ---- send queued actions, oldest first; stop at the first failure that a retry could fix
+  const flush = useCallback(async (): Promise<FlushOutcome> => {
+    if (flushing.current) return 'done';
     flushing.current = true;
-    // stateRef only updates after React re-renders, so remember what this pass already handled.
-    const handled = new Set<string>();
     try {
-      for (;;) {
-        const op: PendingOp | undefined = stateRef.current.outbox.find((o) => !handled.has(o.opId));
-        if (!op) break;
-        handled.add(op.opId);
-        inFlight.current = op.opId;
-        try {
-          const { assignment } = await send(token, op);
+      const outcome = await flushOutbox({
+        getOutbox: () => stateRef.current.outbox,
+        send: (op) => send(token, op),
+        dispatch,
+        onInFlight: (opId) => {
+          inFlight.current = opId;
+        },
+        onConfirmed: () => {
           confirmedCount.current += 1;
-          dispatch({ type: 'op_confirmed', opId: op.opId, assignment });
-        } catch (err) {
-          const kind = handleError(err);
-          if (kind !== 'other') return;
-          const body = err instanceof HttpError ? err.body : {};
-          dispatch({
-            type: 'op_rejected',
-            opId: op.opId,
-            assignment: body.assignment,
-            message: REJECTION_MESSAGE[body.error ?? ''] ?? 'An update could not be saved. Showing the latest from dispatch.',
-          });
-        }
-        inFlight.current = null;
+        },
         // Give React a chance to commit, so ops enqueued meanwhile become visible in stateRef.
-        await new Promise((r) => setTimeout(r, 0));
-      }
+        yieldToUi: () => new Promise((r) => setTimeout(r, 0)),
+        log: (m) => console.info(m),
+      });
+      if (outcome === 'unauthorized') onUnauthorized();
+      return outcome;
     } finally {
       flushing.current = false;
       inFlight.current = null;
     }
-  }, [token, handleError]);
+  }, [token, onUnauthorized]);
+
+  // ---- sync: every 15 s while healthy; after a failure, back off 5 s → 15 s → 30 s → 60 s
+  const failures = useRef(0);
+  const [nextRetryAt, setNextRetryAt] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pausedRef = useRef(paused);
+  useLayoutEffect(() => {
+    pausedRef.current = paused;
+  });
+  const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const schedule = useCallback((ms: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = pausedRef.current ? null : setTimeout(() => refreshRef.current(), ms);
+  }, []);
 
   const refresh = useCallback(async () => {
+    if (pausedRef.current) return;
     dispatch({ type: 'fetch_started' });
-    await flush(); // push local changes first, so the fetch already reflects them
+    const flushed = await flush(); // push local changes first, so the fetch already reflects them
+    if (flushed === 'unauthorized') {
+      dispatch({ type: 'fetch_discarded' });
+      return; // paused until the driver signs in again; nothing is lost
+    }
     const confirmedBefore = confirmedCount.current;
+    let failed = false;
     try {
       const { assignments } = await api.listAssignments(token);
       if (confirmedCount.current !== confirmedBefore) {
         // An action was confirmed while this list was in flight, so the list may be older than
         // what we already have. Drop it; the next sync fetches a fresh one.
         dispatch({ type: 'fetch_discarded' });
+      } else {
+        // Jobs that left the list take their queued updates with them (the reducer drops them): log it.
+        const ids = new Set(assignments.map((a) => a.id));
+        for (const gone of stateRef.current.server.filter((a) => !ids.has(a.id))) {
+          const n = stateRef.current.outbox.filter((o) => o.assignmentId === gone.id).length;
+          console.info(`[outbox] ${gone.id} is no longer on this driver's list${n ? `: dropped ${n} queued update(s)` : ''}`);
+        }
+        dispatch({ type: 'fetch_succeeded', assignments, at: new Date().toISOString() });
+        onAuthorized?.();
+      }
+    } catch (err) {
+      const kind = classify(err);
+      if (kind === 'unauthorized') {
+        dispatch({ type: 'fetch_discarded' });
+        onUnauthorized();
         return;
       }
-      dispatch({ type: 'fetch_succeeded', assignments, at: new Date().toISOString() });
-    } catch (err) {
-      if (err instanceof NetworkError) dispatch({ type: 'sync_failed' });
-      if (handleError(err) === 'other') dispatch({ type: 'network_failed' });
+      failed = true;
+      if (kind === 'offline') {
+        dispatch({ type: 'sync_failed' });
+        dispatch({ type: 'network_failed' });
+      } else {
+        dispatch({ type: 'server_failed' });
+      }
     }
-  }, [token, flush, handleError]);
+    // A flush that stopped on a retryable failure counts as a failed sync too.
+    if (failed || flushed !== 'done') {
+      failures.current += 1;
+      const ms = backoffMs(failures.current);
+      setNextRetryAt(Date.now() + ms);
+      schedule(ms);
+    } else {
+      failures.current = 0;
+      setNextRetryAt(null);
+      schedule(SYNC_INTERVAL_MS);
+    }
+  }, [token, flush, onUnauthorized, onAuthorized, schedule]);
+  useLayoutEffect(() => {
+    refreshRef.current = refresh;
+  });
 
-  // ---- sync on start, on an interval, and whenever the app returns to the foreground
+  // ---- sync on start (and when a paused session resumes), on the schedule above, and whenever
+  // the app returns to the foreground
   useEffect(() => {
-    if (!state.hydrated) return;
-    refresh();
-    const timer = setInterval(refresh, SYNC_INTERVAL_MS);
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
+    if (!state.hydrated || paused) return;
+    refreshRef.current();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && refreshRef.current());
     return () => {
-      clearInterval(timer);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
       sub.remove();
     };
-  }, [state.hydrated, refresh]);
+  }, [state.hydrated, paused]);
 
   const assignments = useMemo(() => applyOutbox(state.server, state.outbox), [state.server, state.outbox]);
   const assignmentsRef = useRef(assignments);
@@ -282,6 +316,8 @@ export function AssignmentsProvider({ session, onUnauthorized, children }: Props
   );
 
   const dismissNotice = useCallback(() => dispatch({ type: 'notice_dismissed' }), []);
+  const forgetCache = useCallback(() => dispatch({ type: 'cache_forgotten' }), []);
+  const hasCache = state.lastSyncedAt !== null || state.server.length > 0;
 
   const value = useMemo<AssignmentsValue>(
     () => ({
@@ -295,6 +331,9 @@ export function AssignmentsProvider({ session, onUnauthorized, children }: Props
       sendReport,
       cancelReport,
       dismissNotice,
+      hasCache,
+      nextRetryAt,
+      forgetCache,
       simulateOffline,
       setSimulateOffline: toggleOffline,
     }),
@@ -309,6 +348,9 @@ export function AssignmentsProvider({ session, onUnauthorized, children }: Props
       sendReport,
       cancelReport,
       dismissNotice,
+      hasCache,
+      nextRetryAt,
+      forgetCache,
       simulateOffline,
       toggleOffline,
     ],

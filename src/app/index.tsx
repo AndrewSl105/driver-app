@@ -5,9 +5,25 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTimin
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { biometrics, faceIdPrompt, type ScanOutcome } from '../auth/biometrics';
-import { api } from '../data/api';
+import { api, slowDownNextRequest, type DebugFailKind, type DebugScenario } from '../data/api';
 import { DEBUG_TOOLS } from '../data/config';
-import { findCurrentJob, formatDate, groupByDay } from '../domain/schedule';
+import { userMessage } from '../data/errors';
+import { formatPhone } from '../domain/phone';
+import { dateKeyAt, findCurrentJob, formatDate, groupByDay, parseWallClock } from '../domain/schedule';
+import { actionCopy, callDispatchLabel, daySummary, daySummaryLine, emptyCopy, retryCountdown } from '../domain/stateCopy';
+import { shouldShowOfflineShade } from '../state/assignmentsReducer';
+import { dialDispatch } from '../ui/CallRow';
+import { simulateMapsFailure } from '../ui/NavigateButton';
+import {
+  EmptyState,
+  ErrorScreen,
+  InlineBanner,
+  RouteErrorBoundary,
+  SectionEmpty,
+  SkeletonList,
+  useCountdownAnnouncements,
+  useSecondsLeft,
+} from '../ui/states';
 import type { Assignment } from '../domain/types';
 import { useAssignments } from '../state/AssignmentsContext';
 import { useAuth } from '../state/AuthContext';
@@ -19,18 +35,24 @@ import { useSpeakReplies, voiceReplies } from '../ui/voiceReplies';
 import { DEMO_PHRASES, demoQueue } from '../voice/recognizer';
 import { voiceAvailable } from '../voice/voicePlan';
 import { completedFold, useCompletedFold, useLingeringIds } from '../ui/handoverStore';
-import { Button, EmptyState, Entrance, panelStyle, Txt, useNow } from '../ui/components';
+import { Button, Entrance, panelStyle, Txt, useNow } from '../ui/components';
 import { ConnectionPill } from '../ui/ConnectionPill';
 import { HeroCard } from '../ui/HeroCard';
 import { OfflineShade } from '../ui/OfflineShade';
 import { useSheet, useToast } from '../ui/SheetHost';
 import { easing, fonts, functional, handover, motion, radius, space, useTheme, type ThemePreference } from '../ui/theme';
 
+export { RouteErrorBoundary as ErrorBoundary };
+
 type ListItem =
   | { kind: 'hero'; a: Assignment; folding: boolean }
   | { kind: 'job'; a: Assignment }
-  | { kind: 'all-done'; key: string }
+  | { kind: 'all-done'; key: string; summary: string }
+  | { kind: 'day-off'; key: string }
   | { kind: 'fold'; key: string; dayKey: string; jobs: Assignment[] };
+
+/** Cached content while offline: slightly dimmed, the time of the saved copy is said once (in the shade). */
+const STALE_OPACITY = 0.72;
 
 const itemKey = (item: ListItem) => ('a' in item ? item.a.id : item.key);
 const VIEWABILITY = { itemVisiblePercentThreshold: 10 };
@@ -40,11 +62,34 @@ export default function AssignmentsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
-  const { assignments, hydrated, loading, offline, lastSyncedAt, refresh, simulateOffline, setSimulateOffline } = useAssignments();
+  const assignmentsState = useAssignments();
+  const { assignments, hydrated, loading, offline, refresh, simulateOffline, setSimulateOffline, hasCache, serverTrouble, nextRetryAt } =
+    assignmentsState;
+  const stale = hasCache && shouldShowOfflineShade(assignmentsState);
+  const dispatchPhone = session?.dispatch.phone;
   const router = useRouter();
+  // The pull-to-refresh spinner shows only for a pull. Background syncs (every 15 s, on foreground,
+  // after an action) also set `loading`; tying the spinner to that made iOS push the list down under
+  // a spinner nobody asked for, e.g. on coming back from a job while a sync was in flight.
+  const [pulling, setPulling] = useState(false);
+  const pullToRefresh = useCallback(async () => {
+    setPulling(true);
+    try {
+      await refresh();
+    } finally {
+      setPulling(false);
+    }
+  }, [refresh]);
   // The route border recomputes on this 15 s tick (and on every state change), not every frame.
   const now = useNow(15_000);
-  const days = useMemo(() => groupByDay(assignments, now), [assignments, now]);
+  const days = useMemo(() => {
+    const grouped = groupByDay(assignments, now);
+    // Nothing today but jobs later: keep the "Today" header with one calm line, then the next real day.
+    if (grouped.length === 0 || grouped.some((d) => d.title === 'Today')) return grouped;
+    const todayKey = dateKeyAt(now, parseWallClock(assignments[0].start.time).offsetMinutes);
+    if (grouped[0].dateKey < todayKey) return grouped; // a trip from yesterday is still open: no day-off line
+    return [{ dateKey: todayKey, title: 'Today', data: [] as Assignment[] }, ...grouped];
+  }, [assignments, now]);
 
   // ---- handover: a job completed in this session stays the hero for a moment, then folds away
   const foldVersion = useCompletedFold();
@@ -76,7 +121,9 @@ export default function AssignmentsScreen() {
           a: hero,
           folding: completedFold.phase(hero.id) === 'folding',
         });
-      if (!hero && open.length === 0 && done.length > 0 && d.title === 'Today') items.push({ kind: 'all-done', key: `${d.dateKey}-all-done` });
+      if (d.title === 'Today' && d.data.length === 0) items.push({ kind: 'day-off', key: `${d.dateKey}-day-off` });
+      if (!hero && open.length === 0 && done.length > 0 && d.title === 'Today')
+        items.push({ kind: 'all-done', key: `${d.dateKey}-all-done`, summary: daySummaryLine(daySummary(d.data)) });
       items.push(...open.map((a) => ({ kind: 'job' as const, a })));
       if (done.length)
         items.push({
@@ -121,11 +168,12 @@ export default function AssignmentsScreen() {
           keyExtractor={itemKey}
           stickySectionHeadersEnabled={false}
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}
-          refreshControl={<RefreshControl refreshing={loading && hydrated} onRefresh={refresh} tintColor={colors.inkMuted} />}
+          refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={colors.inkMuted} />}
           viewabilityConfig={VIEWABILITY}
           onViewableItemsChanged={onViewable}
+          ListHeaderComponent={serverTrouble ? <ServerTroubleBanner retryAt={nextRetryAt} onRetry={refresh} /> : undefined}
           renderSectionHeader={({ section }) => (
-            <View style={styles.dayHeader}>
+            <View style={[styles.dayHeader, stale && { opacity: STALE_OPACITY }]}>
               <Txt variant="title" accessibilityRole="header">
                 {section.title}
               </Txt>
@@ -138,6 +186,7 @@ export default function AssignmentsScreen() {
           )}
           renderItem={({ item }) => (
             <Entrance index={order.get(itemKey(item)) ?? 0} enabled={entrance}>
+              <View style={stale ? { opacity: STALE_OPACITY } : null}>
               {item.kind === 'hero' ? (
                 <Handover id={item.a.id} folding={item.folding}>
                   <HeroCard assignment={item.a} now={now} active={focused && heroVisible} onPress={() => open(item.a.id)} />
@@ -146,27 +195,31 @@ export default function AssignmentsScreen() {
                 <CompactCard assignment={item.a} now={now} onPress={() => open(item.a.id)} />
               ) : item.kind === 'fold' ? (
                 <CompletedFold dayKey={item.dayKey} jobs={item.jobs} onOpenJob={open} />
+              ) : item.kind === 'day-off' ? (
+                <SectionEmpty text={emptyCopy.dayOff} />
               ) : (
-                <View style={styles.allDone}>
-                  <Txt variant="title" color={colors.success}>
-                    All of today&apos;s jobs are done ✓
-                  </Txt>
-                </View>
+                <EmptyState variant="success" icon="calendar-check" title={emptyCopy.allDone} body={item.summary} align="top" />
               )}
+              </View>
             </Entrance>
           )}
           ItemSeparatorComponent={() => <View style={{ height: space[3] + 2 }} />}
           ListEmptyComponent={
-            !hydrated || (loading && !lastSyncedAt) ? (
-              <EmptyState title="Loading your schedule…" />
+            !hydrated ? (
+              <SkeletonList />
+            ) : !hasCache && offline ? (
+              <OfflineNoCache retryAt={nextRetryAt} onRetry={refresh} dispatchPhone={dispatchPhone} loading={loading} />
+            ) : !hasCache ? (
+              // First load, nothing saved: skeleton cards (a 5xx shows the banner above them, never a block).
+              <SkeletonList />
             ) : (
               <EmptyState
-                title="No assignments"
-                body={
-                  offline && !lastSyncedAt
-                    ? "We couldn't reach dispatch. Pull down to try again."
-                    : 'Nothing scheduled for today or the coming days. New jobs from dispatch show up here.'
-                }
+                icon="calendar"
+                title={emptyCopy.noJobs.title}
+                body={emptyCopy.noJobs.body}
+                primary={{ label: actionCopy.refresh, onPress: refresh, loading }}
+                secondary={dispatchPhone ? { label: actionCopy.callDispatch, onPress: () => dialDispatch(dispatchPhone) } : undefined}
+                style={styles.listState}
               />
             )
           }
@@ -182,6 +235,56 @@ export default function AssignmentsScreen() {
         />
       </View>
     </View>
+  );
+}
+
+/**
+ * 5xx (or a rate limit): a quiet yellow banner over usable data. Never blocks the screen.
+ * The countdown ticks in here, so only the banner re-renders each second, not the list.
+ */
+function ServerTroubleBanner({ retryAt, onRetry }: { retryAt: number | null; onRetry: () => void }) {
+  const retryIn = useSecondsLeft(retryAt);
+  const m = userMessage('server', { retryIn: retryIn && retryIn > 0 ? retryIn : undefined });
+  return (
+    <InlineBanner
+      tone="warn"
+      title={m.title}
+      body={m.body}
+      action={{ label: actionCopy.retryNow, onPress: onRetry }}
+      announce={`${m.title}. ${userMessage('server').body}`}
+    />
+  );
+}
+
+/** The only full-screen error on the list: offline AND nothing saved on this phone yet. */
+function OfflineNoCache({
+  retryAt,
+  onRetry,
+  dispatchPhone,
+  loading,
+}: {
+  retryAt: number | null;
+  onRetry: () => void;
+  dispatchPhone?: string;
+  loading: boolean;
+}) {
+  const retryIn = useSecondsLeft(retryAt);
+  const m = userMessage('offline');
+  const note = retryIn !== null && retryIn > 0 ? retryCountdown(retryIn) : null;
+  useCountdownAnnouncements(retryAt, retryIn, retryCountdown, emptyCopy.retryingNow);
+  return (
+    <ErrorScreen
+      icon="cloud-off"
+      tone="danger"
+      title={m.title}
+      body={m.body}
+      note={note}
+      primary={{ label: actionCopy.tryAgain, onPress: onRetry, loading }}
+      secondary={
+        dispatchPhone ? { label: callDispatchLabel(formatPhone(dispatchPhone)), onPress: () => dialDispatch(dispatchPhone) } : undefined
+      }
+      style={styles.listState}
+    />
   );
 }
 
@@ -434,8 +537,9 @@ function Footer({
 }) {
   const { colors, preference, setPreference } = useTheme();
   const { lock } = useAuth();
-  const { assignments } = useAssignments();
+  const { assignments, forgetCache } = useAssignments();
   const router = useRouter();
+  const [crash, setCrash] = useState(false);
   /** Opens the job that's under way with the mic on, and "says" the phrase there. */
   const sayOnTrip = (phrase: string) => {
     const job = assignments.find(voiceAvailable);
@@ -509,6 +613,65 @@ function Footer({
                 loading={busy === 'reset'}
                 onPress={() => run('reset', () => api.debugReset(), 'Server data reset to seed.')}
               />
+              <Txt variant="label" color={colors.inkMuted} style={{ marginTop: space[2] }}>
+                Empty & error states
+              </Txt>
+              <View style={styles.chips}>
+                {DEBUG_SCENARIOS.map((d) => (
+                  <DebugChip
+                    key={d.label}
+                    label={d.label}
+                    busy={busy === d.label}
+                    onPress={() => run(d.label, () => api.debugScenario(token, d.name), d.done)}
+                  />
+                ))}
+                {DEBUG_FAILURES.map((d) => (
+                  <DebugChip
+                    key={d.label}
+                    label={d.label}
+                    busy={busy === d.label}
+                    onPress={() => run(d.label, () => api.debugFail(token, d.kind, d.times), d.done)}
+                  />
+                ))}
+                <DebugChip
+                  label="Reassign next job in 10 s (404)"
+                  onPress={() => {
+                    setResult('Open the next job now: dispatch reassigns it in 10 s.');
+                    setTimeout(() => {
+                      api
+                        .debugFail(token, '404')
+                        .then(onRefresh)
+                        .catch(() => {});
+                    }, 10_000);
+                  }}
+                />
+                <DebugChip
+                  label="First launch, offline"
+                  onPress={() => {
+                    forgetCache(); // the outbox is kept
+                    onSimulateOffline(true);
+                    setResult('Saved schedule forgotten and offline on. Turn “Simulate offline” off to recover.');
+                  }}
+                />
+                <DebugChip
+                  label="Slow first load"
+                  onPress={() => {
+                    forgetCache();
+                    slowDownNextRequest(12_000);
+                    onRefresh();
+                    setResult('The next request waits 12 s: skeleton, then “Taking longer than usual…”.');
+                  }}
+                />
+                <DebugChip
+                  label="Maps can’t open"
+                  onPress={() => {
+                    simulateMapsFailure(true);
+                    setResult('The next Navigate fails. Open a job and tap “Navigate to pickup”.');
+                  }}
+                />
+                <DebugChip label="Crash this screen" onPress={() => setCrash(true)} />
+              </View>
+              {crash ? <Crash /> : null}
               <View style={styles.switchRow}>
                 <Txt variant="bodyLg">Simulate offline</Txt>
                 <Switch
@@ -546,7 +709,43 @@ function Footer({
   );
 }
 
+const DEBUG_SCENARIOS: { label: string; name: DebugScenario; done: string }[] = [
+  { label: 'No jobs at all', name: 'empty', done: 'All jobs removed. “Reset mock data” brings them back.' },
+  { label: 'Nothing today', name: 'no-today', done: 'Today’s jobs removed; later days stay.' },
+  { label: 'All done today', name: 'all-done', done: 'Today’s jobs marked completed, on time.' },
+];
+
+const DEBUG_FAILURES: { label: string; kind: DebugFailKind; times?: number; done: string }[] = [
+  { label: 'Server error ×3 (500)', kind: '500', times: 3, done: 'Next 3 requests fail with 500: banner, backoff 5 → 15 → 30 s.' },
+  { label: 'Session expires (401)', kind: '401', times: 1, done: 'Next request answers 401: sign in again.' },
+  { label: 'Next update rejected (409)', kind: '409', times: 1, done: 'Next job update is rejected: open a job and slide.' },
+  { label: 'Rate limit ×2 (429)', kind: '429', times: 2, done: 'Next 2 requests answer 429.' },
+  { label: 'Drop connection ×3', kind: 'off', times: 3, done: 'Next 3 requests drop the connection.' },
+  { label: 'Clear failures', kind: 'clear', done: 'Server failures and sign-in lockouts cleared.' },
+];
+
+function DebugChip({ label, onPress, busy }: { label: string; onPress: () => void; busy?: boolean }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.debugChip, { backgroundColor: colors.surface, borderColor: colors.line }, (pressed || busy) && { opacity: 0.6 }]}
+    >
+      <Txt style={{ fontFamily: fonts[600], fontSize: 14 }}>{label}</Txt>
+    </Pressable>
+  );
+}
+
+/** Debug "Crash this screen": throws while rendering, so the screen's error boundary takes over. */
+function Crash(): ReactNode {
+  throw new Error('Debug: forced render error');
+}
+
 const styles = StyleSheet.create({
+  debugChip: { minHeight: 44, borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: space[3], justifyContent: 'center' },
   content: {
     padding: space[4],
     paddingTop: space[5],
@@ -591,7 +790,7 @@ const styles = StyleSheet.create({
     marginTop: space[5],
     marginBottom: space[3],
   },
-  allDone: { paddingVertical: space[2], paddingHorizontal: space[1] },
+  listState: { minHeight: 520 },
   footer: { marginTop: 40, gap: space[3] },
   themeRow: {
     flexDirection: 'row',

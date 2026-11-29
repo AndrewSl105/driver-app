@@ -1,25 +1,8 @@
 import type { Assignment, AssignmentStatus, ReportCode, Session } from '../domain/types';
 import { API_URL, REQUEST_TIMEOUT_MS } from './config';
+import { HttpError, NetworkError, type HttpErrorBody } from './errors';
 
-/** The request never got an answer (offline, timeout, dropped connection). Safe to retry. */
-export class NetworkError extends Error {
-  constructor(cause?: unknown) {
-    super('Network unavailable');
-    this.name = 'NetworkError';
-    this.cause = cause;
-  }
-}
-
-/** The server answered with an error. Retrying the same request won't help. */
-export class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    readonly body: { error?: string; message?: string; assignment?: Assignment },
-  ) {
-    super(body.message ?? `HTTP ${status}`);
-    this.name = 'HttpError';
-  }
-}
+export { HttpError, NetworkError } from './errors';
 
 /**
  * Debug switch: when on, every request fails like a dead connection, so the offline queue can be
@@ -32,11 +15,25 @@ export const setSimulateOffline = (on: boolean) => {
 };
 export const isSimulatingOffline = () => simulateOffline;
 
+/**
+ * Debug switch: hold the NEXT request this long before it goes out. Outside the request timeout, so
+ * a slow first load shows the skeleton and "Taking longer than usual…" instead of timing out.
+ */
+let slowNextMs = 0;
+export const slowDownNextRequest = (ms: number) => {
+  slowNextMs = ms;
+};
+
 async function request<T>(
   path: string,
   init: { method?: string; body?: unknown; token?: string; bypassOffline?: boolean } = {},
 ): Promise<T> {
   if (simulateOffline && !init.bypassOffline) throw new NetworkError('simulated offline');
+  if (slowNextMs > 0 && !init.bypassOffline) {
+    const ms = slowNextMs;
+    slowNextMs = 0;
+    await new Promise((r) => setTimeout(r, ms));
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res: Response;
@@ -56,9 +53,16 @@ async function request<T>(
     clearTimeout(timer);
   }
 
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : {};
-  if (!res.ok) throw new HttpError(res.status, data);
+  let data: unknown;
+  try {
+    const text = await res.text();
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    // A body we can't read (an HTML error page from a proxy, a cut-off reply). Keep the status for
+    // classify(); a "successful" reply we can't read counts as a server problem.
+    throw new HttpError(res.ok ? 502 : res.status, { error: 'unreadable_response' });
+  }
+  if (!res.ok) throw new HttpError(res.status, (data ?? {}) as HttpErrorBody);
   return data as T;
 }
 
@@ -116,4 +120,15 @@ export const api = {
     request<{ assignment: Assignment }>('/debug/dispatcher-change', { method: 'POST', token, bypassOffline: true }),
 
   debugReset: () => request<{ ok: true }>('/debug/reset', { method: 'POST', bypassOffline: true }),
+
+  /** Make the mock server fail the next `times` requests the given way (see server/index.mjs). */
+  debugFail: (token: string, kind: DebugFailKind, times?: number) =>
+    request<{ ok: true }>('/debug/fail', { method: 'POST', body: { kind, times }, token, bypassOffline: true }),
+
+  /** Reshape this driver's mock schedule; "Reset mock data" brings it back. */
+  debugScenario: (token: string, name: DebugScenario) =>
+    request<{ ok: true }>('/debug/scenario', { method: 'POST', body: { name }, token, bypassOffline: true }),
 };
+
+export type DebugFailKind = '500' | '401' | '409' | '404' | '429' | 'off' | 'clear';
+export type DebugScenario = 'empty' | 'no-today' | 'all-done';

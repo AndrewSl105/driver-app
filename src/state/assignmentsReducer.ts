@@ -1,4 +1,15 @@
-import type { Assignment, PendingOp } from '../domain/types';
+import type { Assignment, AssignmentType, PendingOp } from '../domain/types';
+
+/** A job that left this driver's list while the app was running (reassigned or removed by dispatch). */
+export interface RemovedJob {
+  /** When the app noticed (ISO). */
+  at: string;
+  start: string;
+  client: string;
+  type: AssignmentType;
+  /** Queued driver updates for it that were dropped. */
+  droppedOps: number;
+}
 
 /**
  * Local-first model:
@@ -19,6 +30,10 @@ export interface AssignmentsState {
   notice: string | null;
   /** Schedule fetches that failed for network reasons in a row (not flushes: one sync can do both). */
   failedSyncs: number;
+  /** Dispatch answered, but with a server error (5xx, rate limit). Cleared on the next success. */
+  serverTrouble: boolean;
+  /** Jobs that disappeared from the list this session, by id: the job screen explains instead of going blank. */
+  removed: Record<string, RemovedJob>;
 }
 
 export const initialAssignmentsState: AssignmentsState = {
@@ -30,6 +45,8 @@ export const initialAssignmentsState: AssignmentsState = {
   offline: false,
   notice: null,
   failedSyncs: 0,
+  serverTrouble: false,
+  removed: {},
 };
 
 export type AssignmentsAction =
@@ -38,7 +55,12 @@ export type AssignmentsAction =
   | { type: 'fetch_succeeded'; assignments: Assignment[]; at: string }
   | { type: 'fetch_discarded' }
   | { type: 'network_failed' }
+  | { type: 'server_failed' }
   | { type: 'sync_failed' }
+  /** A 404 on a job's update: dispatch took the job away. Its queued ops can never land. */
+  | { type: 'job_removed'; assignmentId: string; at: string }
+  /** Debug "first launch": forget the saved schedule. The outbox (the driver's work) is kept. */
+  | { type: 'cache_forgotten' }
   | { type: 'enqueued'; op: PendingOp }
   /** An op withdrawn before it was sent (undo while still queued). */
   | { type: 'dequeued'; opId: string }
@@ -52,12 +74,35 @@ export function assignmentsReducer(state: AssignmentsState, action: AssignmentsA
       return { ...state, hydrated: true, server: action.server, outbox: action.outbox, lastSyncedAt: action.lastSyncedAt };
     case 'fetch_started':
       return { ...state, loading: true };
-    case 'fetch_succeeded':
-      return { ...state, loading: false, offline: false, failedSyncs: 0, server: action.assignments, lastSyncedAt: action.at };
+    case 'fetch_succeeded': {
+      // Jobs that were on the list and are gone now: dispatch reassigned or removed them.
+      const ids = new Set(action.assignments.map((a) => a.id));
+      const gone = state.server.filter((a) => !ids.has(a.id));
+      return {
+        ...markRemoved(state, gone, action.at),
+        loading: false,
+        offline: false,
+        serverTrouble: false,
+        failedSyncs: 0,
+        server: action.assignments,
+        lastSyncedAt: action.at,
+      };
+    }
     case 'fetch_discarded':
-      return { ...state, loading: false, offline: false };
+      return { ...state, loading: false, offline: false, serverTrouble: false };
     case 'network_failed':
-      return { ...state, loading: false, offline: true };
+      return { ...state, loading: false, offline: true, serverTrouble: false };
+    case 'server_failed':
+      // We did reach dispatch, so we're not offline.
+      return { ...state, loading: false, offline: false, serverTrouble: true };
+    case 'job_removed': {
+      const gone = state.server.filter((a) => a.id === action.assignmentId);
+      const next = markRemoved(state, gone, action.at);
+      // Even if the job was never in `server` (e.g. it was already dropped), its ops have to go.
+      return { ...next, server: next.server.filter((a) => a.id !== action.assignmentId), outbox: next.outbox.filter((o) => o.assignmentId !== action.assignmentId) };
+    }
+    case 'cache_forgotten':
+      return { ...state, server: [], lastSyncedAt: null, removed: {} };
     case 'sync_failed':
       return { ...state, failedSyncs: state.failedSyncs + 1 };
     case 'enqueued':
@@ -68,6 +113,7 @@ export function assignmentsReducer(state: AssignmentsState, action: AssignmentsA
       return {
         ...state,
         offline: false,
+        serverTrouble: false,
         failedSyncs: 0,
         outbox: state.outbox.filter((o) => o.opId !== action.opId),
         server: upsert(state.server, action.assignment),
@@ -83,6 +129,23 @@ export function assignmentsReducer(state: AssignmentsState, action: AssignmentsA
     case 'notice_dismissed':
       return { ...state, notice: null };
   }
+}
+
+/** Record jobs that left the list, and drop their queued ops (they would only come back as 404s). */
+function markRemoved(state: AssignmentsState, gone: readonly Assignment[], at: string): AssignmentsState {
+  if (gone.length === 0) return state;
+  const removed = { ...state.removed };
+  const goneIds = new Set(gone.map((a) => a.id));
+  for (const a of gone) {
+    removed[a.id] = {
+      at,
+      start: a.start.time,
+      client: a.client,
+      type: a.type,
+      droppedOps: state.outbox.filter((o) => o.assignmentId === a.id).length,
+    };
+  }
+  return { ...state, removed, outbox: state.outbox.filter((o) => !goneIds.has(o.assignmentId)) };
 }
 
 function upsert(list: Assignment[], next: Assignment): Assignment[] {
