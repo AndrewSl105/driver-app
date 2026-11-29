@@ -15,6 +15,7 @@
     "src/shared/api/errors.ts",
     "src/shared/lib/storage/keys.ts",
     "src/features/auth/model/loginFlow.ts",
+    "src/features/auth/lib/*.ts",
     "src/features/keep-awake/model/keepAwake.ts",
     "src/features/navigate/model/navigation.ts",
     "src/features/voice-control/model/parseCommand.ts",

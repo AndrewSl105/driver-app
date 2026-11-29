@@ -3,11 +3,7 @@ import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BusMark } from '../../../shared/ui/icons/BusMark';
 import { fonts, PANEL_OVERLAP, radius, space, useTheme } from '../../../shared/ui/theme';
-
-export function greeting(d = new Date()): string {
-  const h = d.getHours();
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-}
+import { iconSize } from '../lib/constants';
 
 /**
  * The mark, a big greeting and one line under it. No fixed height: it hugs its content on an 8 px
@@ -20,7 +16,7 @@ function LoginHeader({ title, sub, compact }: { title: string; sub: string; comp
     <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: insets.top + space[2] }]}>
       <View style={styles.markRow} accessible accessibilityLabel="Rukh for drivers">
         <View style={styles.markTile}>
-          <BusMark size={30} />
+          <BusMark size={iconSize.busMark} />
         </View>
         <Text style={[styles.markText, { color: colors.onHeader }]}>Rukh · for drivers</Text>
       </View>
@@ -62,7 +58,7 @@ export function LoginShell({ title, sub, children, actions }: { title: string; s
 }
 
 const styles = StyleSheet.create({
-  // 8 px rhythm; paddingBottom is 32 visible + the panel overlap (62).
+  // 8 px rhythm; paddingBottom is 32 visible + the panel overlap (PANEL_OVERLAP).
   header: { paddingHorizontal: space[6], paddingBottom: space[8] + PANEL_OVERLAP },
   markRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], opacity: 0.92 },
   markTile: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' },

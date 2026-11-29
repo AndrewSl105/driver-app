@@ -6,6 +6,8 @@ import { Button, GhostButton, Txt } from '../../../shared/ui/components';
 import { FaceIdGlyph } from '../../../shared/ui/icons/FaceIdGlyph';
 import { useSheet, useToast } from '../../../shared/ui/SheetHost';
 import { fonts, space, useTheme } from '../../../shared/ui/theme';
+import { iconSize } from '../lib/constants';
+import { faceIdTint } from '../lib/helpers';
 
 const OFFER_ID = 'face-id-offer';
 
@@ -56,7 +58,7 @@ function FaceIdOffer({ onEnable, onLater }: { onEnable: () => void; onLater: () 
   return (
     <View style={styles.offer}>
       <View style={styles.glyph}>
-        <FaceIdGlyph size={88} color={scheme === 'night' ? '#7b93ff' : colors.brand} />
+        <FaceIdGlyph size={iconSize.faceIdOffer} color={faceIdTint(scheme, colors.brand)} />
       </View>
       <Txt variant="title" accessibilityRole="header" style={styles.title}>
         Unlock with Face ID next time?

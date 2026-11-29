@@ -15,15 +15,16 @@ import { haptics } from '../../../shared/lib/haptics';
 import { FaceIdGlyph } from '../../../shared/ui/icons/FaceIdGlyph';
 import { useToast } from '../../../shared/ui/SheetHost';
 import { ErrorScreen, useCountdownAnnouncements, useSecondsLeft } from '../../../shared/ui/states';
-import { authMotion, cardChrome, easing, fonts, radius, space, useTheme } from '../../../shared/ui/theme';
+import { authMotion, cardChrome, easing, fonts, motion, radius, space, useTheme } from '../../../shared/ui/theme';
 import { useShake } from '../../../shared/ui/useShake';
-import { greeting, LoginShell } from './LoginShell';
+import { DEMO_ACCOUNT, iconSize, pressScale } from '../lib/constants';
+import { announceLock, faceIdTint, greeting, lockedUntil as lockEnd } from '../lib/helpers';
+import { LoginShell } from './LoginShell';
 
-const DEMO = { identifier: 'driver@49x.test', password: 'shuttle123' };
 const DISPATCH_RESET = `Ask dispatch to reset it: ${formatPhone(DISPATCH_FALLBACK_PHONE)}`;
 
 /** The card grows or shrinks when the inline error line comes and goes. */
-const cardLayout = LinearTransition.duration(200);
+const cardLayout = LinearTransition.duration(authMotion.cardResize);
 
 type SubmitPhase = 'idle' | 'busy' | 'done';
 
@@ -55,7 +56,7 @@ export function PasswordForm({
   // After "Use password" / a lockout: identifier filled, cursor in the password field.
   useEffect(() => {
     if (!autoFocusPassword) return;
-    const t = setTimeout(() => passwordRef.current?.focus(), 400);
+    const t = setTimeout(() => passwordRef.current?.focus(), authMotion.focusPassword);
     return () => clearTimeout(t);
   }, [autoFocusPassword]);
 
@@ -92,7 +93,7 @@ export function PasswordForm({
         setError(null);
         setPassword('');
         haptics.loginFailed();
-        setLockedUntil(Date.now() + (err.retryAfterSec ?? 300) * 1000);
+        setLockedUntil(lockEnd(err.retryAfterSec));
         return;
       }
       fail(err.message, err.kind === 'credentials' ? 'pw' : null);
@@ -110,9 +111,9 @@ export function PasswordForm({
     try {
       const r = await biometrics.authenticate();
       if (r.success) {
-        onIdentifier(DEMO.identifier);
+        onIdentifier(DEMO_ACCOUNT.identifier);
         setPassword('');
-        await signInWith(DEMO.identifier, DEMO.password);
+        await signInWith(DEMO_ACCOUNT.identifier, DEMO_ACCOUNT.password);
       } else if (r.error !== 'cancelled') {
         fail('Face ID didn’t recognise you. Enter your password.', 'pw');
         passwordRef.current?.focus();
@@ -123,8 +124,8 @@ export function PasswordForm({
   };
 
   const fillDemo = () => {
-    onIdentifier(DEMO.identifier);
-    setPassword(DEMO.password);
+    onIdentifier(DEMO_ACCOUNT.identifier);
+    setPassword(DEMO_ACCOUNT.password);
     setError(null);
   };
 
@@ -147,7 +148,7 @@ export function PasswordForm({
           <LoginButton phase={phase} onPress={submit} brand={colors.brand} success={colors.success} />
           <GhostButton label="Use demo account" onPress={fillDemo} accessibilityHint="Fills in the demo phone/email and password" />
           <Text style={[styles.hint, { color: colors.inkMuted }]}>
-            Demo: {DEMO.identifier} · {DEMO.password}
+            Demo: {DEMO_ACCOUNT.identifier} · {DEMO_ACCOUNT.password}
           </Text>
         </>
       }
@@ -233,7 +234,7 @@ export function PasswordForm({
 
           {/* Not rendered when empty: no reserved blank row at the bottom of the card. */}
           {error ? (
-            <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.errorBox}>
+            <Animated.View entering={FadeIn.duration(authMotion.errorIn)} exiting={FadeOut.duration(authMotion.errorOut)} style={styles.errorBox}>
               <Text style={[styles.error, { color: colors.danger }]} accessibilityRole="alert" accessibilityLiveRegion="assertive">
                 {error.text}
               </Text>
@@ -257,10 +258,10 @@ export function PasswordForm({
               style={[
                 styles.faceTile,
                 { backgroundColor: colors.surface, borderColor: colors.line },
-                pressed && { transform: [{ scale: 0.96 }] },
+                pressed && { transform: [{ scale: pressScale.tile }] },
               ]}
             >
-              <FaceIdGlyph size={36} color={scheme === 'night' ? '#7b93ff' : colors.brand} />
+              <FaceIdGlyph size={iconSize.faceIdButton} color={faceIdTint(scheme, colors.brand)} />
             </View>
             <Text style={[styles.faceLabel, { color: colors.ink }]}>Sign in with Face ID</Text>
           </>
@@ -269,11 +270,6 @@ export function PasswordForm({
     </LoginShell>
   );
 }
-
-const announceLock = (sec: number) => {
-  const m = userMessage('rate_limited', { what: 'sign-in', lockFor: formatMmSs(sec) });
-  return `${m.title}. ${m.body}`;
-};
 
 /**
  * Too many attempts: the form is replaced by a full-screen error with a live countdown. The ticking
@@ -306,8 +302,8 @@ function LoginButton({ phase, onPress, brand, success }: { phase: SubmitPhase; o
     <Pressable
       onPress={onPress}
       disabled={phase !== 'idle'}
-      onPressIn={() => scale.set(withTiming(0.97, { duration: 120, easing: easing.out }))}
-      onPressOut={() => scale.set(withTiming(1, { duration: 120, easing: easing.out }))}
+      onPressIn={() => scale.set(withTiming(pressScale.primary, { duration: motion.tap, easing: easing.out }))}
+      onPressOut={() => scale.set(withTiming(1, { duration: motion.tap, easing: easing.out }))}
       accessibilityRole="button"
       accessibilityLabel={phase === 'busy' ? 'Signing in' : label}
       accessibilityState={{ busy: phase === 'busy', disabled: phase !== 'idle' }}
@@ -321,7 +317,7 @@ function LoginButton({ phase, onPress, brand, success }: { phase: SubmitPhase; o
 
 function EyeIcon({ color, off }: { color: string; off: boolean }) {
   return (
-    <Svg width={22} height={22} viewBox="0 0 24 24">
+    <Svg width={iconSize.passwordEye} height={iconSize.passwordEye} viewBox="0 0 24 24">
       <Path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
       <Circle cx={12} cy={12} r={3} fill="none" stroke={color} strokeWidth={2} />
       {off ? <Path d="M4 4l16 16" stroke={color} strokeWidth={2} strokeLinecap="round" /> : null}

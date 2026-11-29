@@ -7,8 +7,10 @@ import { faceIdPrompt, type BiometricResult } from '../../../shared/lib/biometri
 import { initialLoginState, nextLoginStep, type LoginState } from '../model/loginFlow';
 import { haptics } from '../../../shared/lib/haptics';
 import { FaceIdGlyph, type FaceIdPhase } from '../../../shared/ui/icons/FaceIdGlyph';
-import { authMotion, fonts, functional, palettes, radius, space } from '../../../shared/ui/theme';
+import { authMotion, fonts, functional, hudSpring, palettes, radius, space } from '../../../shared/ui/theme';
 import { useShake } from '../../../shared/ui/useShake';
+import { iconSize } from '../lib/constants';
+import { faceIdCaption } from '../lib/helpers';
 
 /** The debug tools read and set the simulated outcome of the next scan through this. */
 export function useFaceIdPrompt() {
@@ -22,6 +24,12 @@ const HUD_BG = 'rgba(30,30,34,0.88)';
 /** Layered over the 0.25 backdrop, this makes it rgba(0,0,0,0.6) on failure. */
 const FAIL_DIM = 'rgba(0,0,0,0.47)';
 const NAVY = palettes.day.brand;
+const HUD_TEXT = '#ffffff';
+const HUD_BUTTON_DARK = '#2c2d33';
+/** The HUD pops in from this scale. */
+const HUD_START_SCALE = 0.9;
+/** The retry / password buttons sit this far above the safe area. */
+const HUD_ACTIONS_BOTTOM = 40;
 
 /**
  * A SIMULATED Face ID prompt (see src/auth/biometrics.ts): a system-style dark HUD that "scans",
@@ -43,7 +51,7 @@ export function FaceIdModal() {
 
   const backdrop = useSharedValue(0);
   const dim = useSharedValue(0);
-  const box = useSharedValue(0.9);
+  const box = useSharedValue(HUD_START_SCALE);
 
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -83,9 +91,9 @@ export function FaceIdModal() {
     if (!open) return;
     flow.current = initialLoginState('scanning');
     backdrop.set(0);
-    box.set(0.9);
+    box.set(HUD_START_SCALE);
     backdrop.set(withTiming(1, { duration: authMotion.backdrop, ...functional }));
-    box.set(reduced ? withTiming(1, { duration: authMotion.backdrop, ...functional }) : withSpring(1, { damping: 14, stiffness: 260, ...functional }));
+    box.set(reduced ? withTiming(1, { duration: authMotion.backdrop, ...functional }) : withSpring(1, { ...hudSpring, ...functional }));
     startScanTimer();
     return clear;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,7 +143,7 @@ export function FaceIdModal() {
   if (!mounted) return null;
 
   const failed = phase === 'failed' || phase === 'lockout';
-  const caption = phase === 'lockout' ? 'Too many attempts' : phase === 'failed' ? 'Face not recognised' : 'Face ID';
+  const caption = faceIdCaption(phase);
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.layer, backdropStyle]} pointerEvents={open ? 'auto' : 'none'} accessibilityViewIsModal>
@@ -150,7 +158,7 @@ export function FaceIdModal() {
       <View style={styles.center} pointerEvents="none">
         <Animated.View style={shakeStyle}>
           <Animated.View style={[styles.hud, styles.hudInner, boxStyle]} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${caption}. Simulated.`}>
-            <FaceIdGlyph size={64} color={failed ? FAIL_RED : '#ffffff'} phase={failed ? 'failed' : phase} />
+            <FaceIdGlyph size={iconSize.faceIdLarge} color={failed ? FAIL_RED : HUD_TEXT} phase={failed ? 'failed' : phase} />
             <Text style={[styles.caption, failed && { color: FAIL_RED }]} numberOfLines={2}>
               {caption}
             </Text>
@@ -159,14 +167,14 @@ export function FaceIdModal() {
         </Animated.View>
       </View>
       {failed ? (
-        <View style={[styles.actions, { bottom: insets.bottom + 40 }]}>
+        <View style={[styles.actions, { bottom: insets.bottom + HUD_ACTIONS_BOTTOM }]}>
           {phase === 'failed' ? (
-            <Pressable onPress={retry} accessibilityRole="button" style={[styles.action, { backgroundColor: '#ffffff' }]}>
+            <Pressable onPress={retry} accessibilityRole="button" style={[styles.action, { backgroundColor: HUD_TEXT }]}>
               <Text style={[styles.actionText, { color: NAVY }]}>Try Face ID again</Text>
             </Pressable>
           ) : null}
-          <Pressable onPress={toPassword} accessibilityRole="button" style={[styles.action, { backgroundColor: '#2c2d33' }]}>
-            <Text style={[styles.actionText, { color: '#ffffff' }]}>Use password</Text>
+          <Pressable onPress={toPassword} accessibilityRole="button" style={[styles.action, { backgroundColor: HUD_BUTTON_DARK }]}>
+            <Text style={[styles.actionText, { color: HUD_TEXT }]}>Use password</Text>
           </Pressable>
         </View>
       ) : null}

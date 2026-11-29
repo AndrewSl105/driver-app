@@ -250,6 +250,12 @@ export const authMotion = {
   autoPrompt: 600,
   /** "✓ Signed in" stays on the button this long before the screen changes. */
   signedInHold: 600,
+  /** "Use password": the cursor moves into the password field after the screen settles. */
+  focusPassword: 400,
+  /** The form card grows or shrinks when the inline error line comes and goes. */
+  cardResize: 200,
+  errorIn: 160,
+  errorOut: 120,
 } as const;
 
 /** Hero card handover: how long a just-completed hero stays, then how long it takes to fold away. */
@@ -263,6 +269,9 @@ export const easing = {
 
 /** Slight overshoot. Under reduced motion, components switch to a timing instead. */
 export const sheetSpring = { damping: 18, stiffness: 180, mass: 1 } as const;
+
+/** The simulated Face ID HUD popping in: quicker and springier than a sheet. */
+export const hudSpring = { damping: 14, stiffness: 260 } as const;
 
 /**
  * Animations that do a job (hold progress, snap back, sheets) must run even with the system's

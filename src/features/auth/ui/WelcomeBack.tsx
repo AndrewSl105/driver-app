@@ -4,6 +4,8 @@ import { initials } from '../../../shared/lib/names';
 import { Card, GhostButton, Txt } from '../../../shared/ui/components';
 import { FaceIdGlyph } from '../../../shared/ui/icons/FaceIdGlyph';
 import { authMotion, fonts, space, useTheme } from '../../../shared/ui/theme';
+import { iconSize, pressScale } from '../lib/constants';
+import { faceIdTint, firstName } from '../lib/helpers';
 import { LoginShell } from './LoginShell';
 
 /** A locked session with Face ID on: who is signed in, and the (simulated) unlock, which opens by itself. */
@@ -32,8 +34,7 @@ export function WelcomeBack({
     return () => clearTimeout(t);
   }, []);
 
-  const glyphColor = scheme === 'night' ? '#7b93ff' : colors.brand;
-  const first = name.split(/\s+/)[0] || name;
+  const first = firstName(name);
 
   return (
     <LoginShell
@@ -61,10 +62,10 @@ export function WelcomeBack({
               style={[
                 styles.bioTile,
                 { backgroundColor: colors.surface, borderColor: colors.line },
-                pressed && { transform: [{ scale: 0.96 }] },
+                pressed && { transform: [{ scale: pressScale.tile }] },
               ]}
             >
-              <FaceIdGlyph size={64} color={glyphColor} />
+              <FaceIdGlyph size={iconSize.faceIdLarge} color={faceIdTint(scheme, colors.brand)} />
             </View>
             <Text style={[styles.bioLabel, { color: colors.ink }]}>Unlock with Face ID</Text>
           </>
