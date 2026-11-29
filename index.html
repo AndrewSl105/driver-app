@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rukh style guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm engineering spec for a driver app; every value is the shipped one.
+   IDEA: the page behaves like the app itself: navy header, a content panel overlapping it by 30 px.
+   PICTURE: the hero card with the bus running its route border, live, in Day and Night side by side.
+   COLOUR and TYPE: Rukh tokens from src/shared/ui/theme.ts; Onest 400 to 800, tabular numbers.
+   LAYOUT: every component is shown twice, Day left and Night right; stacks under 760 px. */
+:root{color-scheme:light dark;--pg:light-dark(#eef0f6,#000);--pgInk:light-dark(#23252f,#f2f3f7);--pgMuted:light-dark(#5f6371,#9ba0ae);--pgCard:light-dark(#fff,#121317);--pgLine:light-dark(#d7dae4,#2a2d35)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--pg);color:var(--pgInk);font:16px/1.55 Onest,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}
+h2{font-size:32px;font-weight:800;letter-spacing:-.5px}
+h3{font-size:18px;font-weight:700;margin:28px 0 10px}
+p{margin:8px 0;max-width:68ch}
+code{font:600 13px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+a{color:inherit}
+.top{background:#001c4f;color:#fff;padding:40px max(5vw,16px) 70px}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:40px;align-items:center}
+.top h1{font-size:clamp(38px,6vw,56px);font-weight:800;letter-spacing:-1px}
+.top p{color:rgba(255,255,255,.72);font-size:17px}
+.wrap{max-width:1240px;margin:0 auto}
+.panel{max-width:1240px;margin:-30px auto 0;background:var(--pgCard);border-radius:32px 32px 0 0;padding:20px clamp(16px,3vw,40px) 60px;position:relative}
+.nav{display:flex;gap:6px;overflow-x:auto;padding:4px 0 14px;border-bottom:1px solid var(--pgLine)}
+.nav a{flex:none;text-decoration:none;font-weight:700;font-size:14px;padding:10px 14px;border-radius:999px;color:var(--pgMuted)}
+.nav a:hover,.nav a:focus-visible{background:var(--pg);color:var(--pgInk)}
+@media(min-width:900px){.nav{position:sticky;top:0;background:var(--pgCard);z-index:5}}
+section{padding-top:44px}
+.lead{color:var(--pgMuted);font-size:17px}
+.principles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-top:18px}
+.principles div{background:var(--pg);border-radius:16px;padding:18px}
+.principles b{display:block;font-size:18px;margin-bottom:4px}
+.principles span{color:var(--pgMuted);font-size:15px}
+/* Day / Night specimen */
+.sp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+@media(max-width:760px){.sp{grid-template-columns:minmax(0,1fr)}.top .wrap{grid-template-columns:minmax(0,1fr)}}
+.scope{background:var(--bg);color:var(--ink);border-radius:24px;padding:20px;position:relative}
+.scope::before{content:attr(data-name);display:block;font:700 13px/1 Onest,sans-serif;color:var(--inkMuted);margin-bottom:14px}
+.night.scope{border:1px solid #2a2d35}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.col{display:grid;gap:12px}
+/* tokens */
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.sw div{border-radius:12px;overflow:hidden;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);font-size:12px;line-height:1.3}
+.sw i{display:block;height:44px;border-bottom:1px solid var(--line)}
+.sw span{display:block;padding:7px 9px}
+.sw b{display:block;font-weight:700;color:var(--ink)}
+.sw em{font-style:normal;color:var(--inkMuted)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--pgLine);vertical-align:top}
+th{font-size:13px;color:var(--pgMuted);font-weight:700}
+td.n{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+.typerow{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--pgLine)}
+.typerow small{color:var(--pgMuted);font-size:13px;line-height:1.4}
+.bars div{display:grid;grid-template-columns:110px minmax(0,1fr) 56px;gap:12px;align-items:center;font-size:14px;margin:6px 0}
+.bars i{display:block;height:12px;border-radius:6px;background:#1677c9}
+.bars span{text-align:right;color:var(--pgMuted)}
+.curves{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.curves figure{margin:0;background:var(--pg);border-radius:16px;padding:14px}
+.curves svg{width:100%;height:110px;display:block}
+.curves figcaption{font-size:14px;margin-top:6px}
+.curves figcaption small{display:block;color:var(--pgMuted)}
+/* components (read the scope's tokens) */
+.btn{min-height:56px;border-radius:16px;padding:0 16px;font:700 17px/1.2 Onest,sans-serif;border:1.5px solid transparent;cursor:pointer;transition:transform .12s cubic-bezier(.22,1,.36,1)}
+.btn:active{transform:scale(.97)}
+.btn:focus-visible,.tile:focus-visible,.hold:focus-visible,.thumb:focus-visible{outline:3px solid var(--accentSky);outline-offset:2px}
+.btn.lg{min-height:72px;font-size:19px;width:100%}
+.b-primary{background:var(--brand);color:var(--onBrand)}
+.b-secondary{background:var(--surface2);color:var(--ink)}
+.b-outline{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.b-warn{background:var(--warn);color:var(--onWarn)}
+.b-danger{background:transparent;color:var(--danger);border-color:var(--danger)}
+.btn[disabled]{opacity:.4;cursor:default}
+.pill{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 10px;border-radius:999px;background:var(--surface2);font-weight:700;font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--c);position:relative;flex:none}
+.live .dot::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--c);animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{from{transform:scale(1);opacity:.9}to{transform:scale(2.6);opacity:0}}
+.seg{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:10px}
+.seg i{height:6px;border-radius:3px;background:var(--line)}
+.hdr{background:var(--headerBg);border-radius:18px;padding:14px;display:flex;flex-wrap:wrap;gap:8px}
+.conn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px 0 10px;border-radius:999px;background:rgba(255,255,255,.12);color:var(--onHeader);font-weight:700;font-size:13px}
+.conn .dot{width:8px;height:8px}
+.hero{background:var(--heroBg);color:#fff;border-radius:26px;padding:24px;position:relative;box-shadow:var(--heroShadow)}
+.hero svg.rb{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.hero .t1{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.cap{font:800 13px/16px Onest,sans-serif;letter-spacing:.8px;text-transform:uppercase;color:rgba(255,255,255,.72);display:flex;align-items:center;gap:8px}
+.plate{background:#fff;color:var(--heroBg);border-radius:8px;padding:6px 9px;font-weight:800;font-size:14px;letter-spacing:.4px;white-space:nowrap}
+.hero .key{font:700 13px/16px Onest,sans-serif;letter-spacing:.6px;text-transform:uppercase;color:rgba(255,255,255,.72);margin-top:16px}
+.hero .name{font:800 30px/34px Onest,sans-serif;letter-spacing:-.4px;margin-top:4px}
+.hero .detail{font:700 18px/23px Onest,sans-serif;color:rgba(255,255,255,.72)}
+.hero .tr{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px}
+.hero .time{font:800 44px/48px Onest,sans-serif;letter-spacing:-1.2px}
+.chip{border-radius:999px;padding:7px 11px;font:800 14px/18px Onest,sans-serif;white-space:nowrap;color:#5ab8ff;background:rgba(90,184,255,.18)}
+.hero .foot{border-top:1px solid rgba(255,255,255,.14);margin-top:16px;padding-top:14px;font:500 15px/20px Onest,sans-serif;color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero .foot b{color:#fff;font-weight:700}
+.card{background:var(--surface);border-radius:22px;padding:18px 20px;box-shadow:var(--cardShadow);border:var(--cardBorder)}
+.card .r{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.card .tags{display:flex;gap:8px;align-items:center;font:800 13px/1 Onest,sans-serif;color:var(--inkMuted);letter-spacing:.3px}
+.badge{border-radius:6px;padding:4px 7px;font:800 11px/1 Onest,sans-serif;letter-spacing:.6px}
+.card .pax{font-weight:700;font-size:14px;color:var(--inkMuted)}
+.legs{display:flex;gap:12px;align-items:flex-start;margin-top:12px}
+.legs .end{max-width:38%}
+.legs .end:last-child{text-align:right}
+.legs .tm{font:800 28px/32px Onest,sans-serif;letter-spacing:-.5px}
+.legs .tm sup{font-size:12px;color:var(--accentSky);vertical-align:top}
+.legs .pl{font:500 14px/18px Onest,sans-serif;color:var(--inkMuted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.legs .mid{flex:1;min-width:56px;padding-top:6px;text-align:center;font:700 12px/14px Onest,sans-serif;color:var(--inkMuted)}
+.legs .mid i{display:block;height:2px;background:var(--line);margin-top:4px}
+.card .rel{font-weight:700;font-size:14px;color:var(--inkMuted)}
+.track{height:72px;border-radius:999px;background:var(--surface2);position:relative;overflow:hidden;touch-action:none;user-select:none}
+.track .lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 16px 0 80px;font:700 18px/22px Onest,sans-serif;white-space:nowrap;pointer-events:none}
+.track .lbl em{font-style:normal;letter-spacing:-3px;margin-left:8px}
+.track .fill{position:absolute;left:0;top:0;bottom:0;width:72px;border-radius:999px;background:var(--brand);overflow:hidden;pointer-events:none}
+.track .fill .lbl{width:var(--tw);color:var(--onBrand);right:auto}
+.thumb{position:absolute;left:6px;top:6px;width:60px;height:60px;border-radius:50%;background:var(--brand);border:0;display:grid;place-items:center;cursor:grab;color:var(--onBrand);padding:0}
+.track.done .fill{background:var(--success)}
+.track.done .lbl{padding:0 84px 0 24px}
+.track.done .thumb{background:var(--success)}
+.track.snap .fill,.track.snap .thumb{transition:width .32s cubic-bezier(.22,1,.36,1),transform .32s cubic-bezier(.22,1,.36,1)}
+.track.bd{background:var(--dangerSoft)}
+.track.bd .fill{background:var(--dangerFill);opacity:.18}
+.track.bd .lbl{color:var(--danger)}
+.track.bd .thumb{background:var(--danger)}
+.track.bd.done .fill{opacity:1}
+.track.bd.done .lbl{color:#fff}
+.track.bd.done .thumb{background:#fff;color:var(--dangerFill)}
+.hold{height:72px;border-radius:18px;background:var(--surface2);position:relative;overflow:hidden;display:grid;place-items:center;font:700 17px Onest,sans-serif;color:var(--ink);cursor:pointer;user-select:none;touch-action:none;border:0;width:100%}
+.hold i{position:absolute;inset:0;background:var(--success);transform:translateX(-100%)}
+.hold span{position:relative}
+.hold.over span{color:var(--onBrand)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media(max-width:420px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{min-height:112px;border-radius:16px;border:1.5px solid transparent;background:var(--surface);padding:16px 8px 12px;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;color:var(--ink);font:700 14px/18px Onest,sans-serif;text-align:center;position:relative}
+.tile .it{width:46px;height:46px;border-radius:14px;background:var(--surface2);display:grid;place-items:center}
+.tile.on{background:var(--warnSoft);border-color:var(--warn);color:var(--warnInk)}
+.tile.on .it{background:var(--warn);color:var(--onWarn);--bgInk:var(--warn)}
+.tile .it{--bgInk:var(--surface2)}
+.tile .ok{display:none;position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:var(--warn);color:var(--onWarn);font-size:12px;line-height:20px}
+.tile.on .ok{display:block}
+.banner{display:flex;gap:12px;align-items:flex-start;border-radius:18px;border:1.5px solid var(--warn);background:var(--warnSoft);padding:12px 14px}
+.banner .bt{width:32px;height:32px;border-radius:10px;background:var(--warn);color:var(--onWarn);display:grid;place-items:center;flex:none}
+.banner b{display:block;font-size:15px;line-height:20px}
+.banner span{font:500 14px/19px Onest,sans-serif}
+.sheetdemo{background:var(--scrim);border-radius:20px;padding:60px 0 0;overflow:hidden}
+.sheet{background:var(--surface);border-radius:32px 32px 0 0;padding:10px 20px 20px;box-shadow:var(--sheetShadow)}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
+.sheet h4{margin:0 0 4px;font-size:22px;line-height:28px}
+.sheet p{color:var(--inkMuted);margin:0 0 14px;font-size:16px}
+.states{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
+.st{background:var(--surface);border-radius:20px;padding:18px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.art{width:72px;height:72px;border-radius:23px;display:grid;place-items:center;margin-bottom:6px}
+.st b{font-size:17px;line-height:22px}
+.st span{font:500 14px/19px Onest,sans-serif;color:var(--inkMuted)}
+.st small{margin-top:6px;font-weight:700;font-size:13px;color:var(--brandText)}
+.tone{font-size:11px;font-weight:700;color:var(--inkMuted);margin-top:4px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:12px}
+.shots figure{margin:0}
+.shots img,.shots .ph{width:100%;aspect-ratio:9/19.5;border-radius:24px;object-fit:cover;background:var(--pg);display:grid;place-items:center;text-align:center;padding:12px;color:var(--pgMuted);font-size:13px;border:1.5px dashed var(--pgLine)}
+.shots img{border:0}
+.shots figcaption{font-size:14px;font-weight:700;margin-top:8px}
+.note{font-size:13px;color:var(--pgMuted)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--pgLine)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--pgMuted)}.stack td:empty{display:none}.typerow{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.live .dot::after{animation:none;opacity:0}.track.snap .fill,.track.snap .thumb{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div>
+      <h1>Rukh: the driver app's design system</h1>
+      <p>Every colour, size and timing on this page is the value shipped in <code style="color:#fff">src/shared/ui/theme.ts</code>. Components are shown in Day and Night side by side.</p>
+    </div>
+    <div id="heroTop" class="night" style="--heroShadow:none"></div>
+  </div>
+</header>
+
+<main class="panel">
+  <nav class="nav" aria-label="Sections">
+    <a href="#principles">Principles</a><a href="#colour">Colour</a><a href="#type">Type</a><a href="#space">Space and size</a><a href="#motion">Motion</a><a href="#components">Components</a><a href="#interaction">Interaction</a><a href="#states">Empty and error states</a><a href="#screens">Screens</a>
+  </nav>
+
+  <section id="principles">
+    <h2>Built for a glance at a stop</h2>
+    <p class="lead">A driver must not hold a phone while driving. The app is read in a second, on a mount, often with gloves, in sun or at night.</p>
+    <div class="principles">
+      <div><b>Glance, don't read</b><span>The next stop's name is the largest text on screen, then its time. Nothing important is truncated: it wraps.</span></div>
+      <div><b>One main action per screen</b><span>The job screen has one primary control. Everything else is quieter or folded away.</span></div>
+      <div><b>Slide to change, hold to finish</b><span>Reversible steps are a slide, so a pocket tap can't send them. Completing a trip is a 1.2 s hold.</span></div>
+      <div><b>Local-first and honest</b><span>Every update is saved on the phone first. The header says Live, Syncing or Offline, and never pretends.</span></div>
+    </div>
+  </section>
+
+  <section id="colour">
+    <h2>Colour</h2>
+    <p class="lead">Navy <code>#001c4f</code> is the brand. Night is true black for OLED: no shadows, a hairline border instead. Yellow means a dispatcher change, and nothing else.</p>
+    <h3>Core palette</h3>
+    <div class="sp" data-spec="swCore"></div>
+    <h3>Status: one colour per job step</h3>
+    <div class="sp" data-spec="swStatus"></div>
+    <h3>Hero card and route border (same in both themes)</h3>
+    <div class="sp" data-spec="swHero"></div>
+  </section>
+
+  <section id="type">
+    <h2>Type</h2>
+    <p class="lead">Onest, one file per weight (a custom family's <code>fontWeight</code> falls back to the system font on Android). All numbers are tabular, so times don't jitter as they change.</p>
+    <div id="typeRows"></div>
+    <p class="note">The hero card uses its own sizes on top of this scale: stop name 30/34 ExtraBold, time 44/48 ExtraBold.</p>
+  </section>
+
+  <section id="space">
+    <h2>Space and size</h2>
+    <p class="lead">Targets are sized for gloves in a moving vehicle: 56 px minimum, 72 px for the primary control, 104 px for a hold.</p>
+    <div class="sp" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))">
+      <div><h3>Spacing (px)</h3><div class="bars" id="spaceBars"></div></div>
+      <div><h3>Radius (px)</h3><div class="bars" id="radiusBars"></div></div>
+      <div><h3>Touch targets (px)</h3><div class="bars" id="sizeBars"></div></div>
+    </div>
+  </section>
+
+  <section id="motion">
+    <h2>Motion</h2>
+    <p class="lead">Every timing comes from one table. Motion that does a job (hold progress, snap back, sheets) runs even with Reduce Motion on; decorative loops don't start at all.</p>
+    <div class="curves" id="curves"></div>
+    <h3>Key durations</h3>
+    <div class="scroll"><table><thead><tr><th>Token</th><th>What it times</th><th style="text-align:right">ms</th></tr></thead><tbody id="motionRows"></tbody></table></div>
+    <p class="note">Springs: sheet damping 18, stiffness 180 (a slight overshoot); Face ID HUD damping 14, stiffness 260. Under Reduce Motion, components switch from a spring to a timing.</p>
+  </section>
+
+  <section id="components">
+    <h2>Components</h2>
+    <p class="lead">The sliders, the hold bar and the report tiles below work: try them.</p>
+    <h3>Hero card: the current job</h3>
+    <p>The next point, not the whole job. The bus runs the card's border: pickup sits at 22% of the lap, the line turns red when late and green when done.</p>
+    <div class="sp" data-spec="hero"></div>
+    <h3>Compact card: later jobs</h3>
+    <div class="sp" data-spec="compact"></div>
+    <h3>Slide to confirm (reversible steps)</h3>
+    <p>Confirms at 85% of the track. Released earlier, it snaps back in 320 ms. On confirm the arrow becomes a bus and the fill turns green.</p>
+    <div class="sp" data-spec="slide" data-on="surface"></div>
+    <h3>Hold to complete (irreversible)</h3>
+    <p>Fills over 1.2 s. Let go early and it drains at 3× speed.</p>
+    <div class="sp" data-spec="hold" data-on="surface"></div>
+    <h3>Need help: report tiles and the breakdown slider</h3>
+    <p>A sent report turns its tile yellow; tap again to withdraw. A breakdown is a full-width slider, because it calls dispatch.</p>
+    <div class="sp" data-spec="reports"></div>
+    <h3>Status and connection</h3>
+    <div class="sp" data-spec="status" data-on="surface"></div>
+    <h3>Buttons</h3>
+    <div class="sp" data-spec="buttons" data-on="surface"></div>
+    <h3>Banner and bottom sheet</h3>
+    <p>Every popup is a bottom sheet: closer to the thumb than a centred modal.</p>
+    <div class="sp" data-spec="sheet"></div>
+  </section>
+
+  <section id="interaction">
+    <h2>Interaction</h2>
+    <h3>Which control for which step</h3>
+    <div class="scroll"><table class="stack"><thead><tr><th>Step</th><th>Control</th><th>Why</th></tr></thead><tbody>
+      <tr><td>I'm on the way · Arrived at pickup · Start trip</td><td>Slide to confirm</td><td>Can be undone; a slide can't fire from a pocket or a bump.</td></tr>
+      <tr><td>Check in at a stop</td><td>Tap, then 1.1 s green before the next stop slides in</td><td>Frequent and reversible; the pause confirms it landed.</td></tr>
+      <tr><td>Complete trip</td><td>Hold 1.2 s</td><td>Can't be undone.</td></tr>
+      <tr><td>Delay, traffic, passenger issue</td><td>Tap a tile, 5 s Undo</td><td>Low stakes; Undo covers a mis-tap.</td></tr>
+      <tr><td>Breakdown</td><td>Full-width slide</td><td>Calls dispatch; must be deliberate.</td></tr>
+      <tr><td>Dispatcher change</td><td>Acknowledge first</td><td>The job can't advance until the driver has seen what changed.</td></tr>
+    </tbody></table></div>
+    <h3>Haptics map</h3>
+    <div class="scroll"><table class="stack"><thead><tr><th>Moment</th><th>Haptic</th></tr></thead><tbody id="hapticRows"></tbody></table></div>
+    <p class="note">From <code>src/shared/lib/haptics.ts</code>. Fire-and-forget; a no-op on web.</p>
+  </section>
+
+  <section id="states">
+    <h2>Empty and error states</h2>
+    <p class="lead">The tone says how loud a state is: red means the driver can't proceed, yellow means check this, green is a good empty, neutral is just empty. The copy is the app's own.</p>
+    <div class="sp" data-spec="states" style="grid-template-columns:minmax(0,1fr)"></div>
+  </section>
+
+  <section id="screens">
+    <h2>Screens</h2>
+    <p class="lead">Screenshots from the running app, from login to the job screen.</p>
+    <div class="shots" id="shots"></div>
+    <p class="note">Put the screenshots in <code>docs/screens/</code> with these file names; an empty frame shows until a file is there.</p>
+  </section>
+</main>
+
+<script>
+{
+const T = {
+  day:{brand:'#001c4f',onBrand:'#ffffff',headerBg:'#001c4f',onHeader:'#ffffff',bg:'#eef0f6',surface:'#ffffff',surface2:'#edeff5',ink:'#23252f',inkMuted:'#5f6371',line:'#d7dae4',accentSky:'#1677c9',warn:'#ffc83d',onWarn:'#23252f',flash:'#ffe7a3',danger:'#c93434',success:'#1a8f50',scrim:'rgba(14,22,56,0.45)',successSoft:'#e3f5ea',warnSoft:'#fff3cc',warnInk:'#8a5a00',dangerSoft:'#fbe6e6',skySoft:'#e3efff',dangerFill:'#c93434',heroBg:'#0f1f5c',
+    status:{not_started:'#8a8fa0',on_the_way:'#1677c9',arrived_at_pickup:'#6c5ce7',in_progress:'#001c4f',completed:'#1a8f50'}},
+  night:{brand:'#1c6cff',onBrand:'#ffffff',headerBg:'#000000',onHeader:'#f2f3f7',bg:'#000000',surface:'#121317',surface2:'#1c1e24',ink:'#f2f3f7',inkMuted:'#9ba0ae',line:'#2a2d35',accentSky:'#5ab8ff',warn:'#ffc83d',onWarn:'#23252f',flash:'#4a3b05',danger:'#ff6b6b',success:'#3dd68c',scrim:'rgba(0,0,0,0.65)',successSoft:'#10291c',warnSoft:'#2b2306',warnInk:'#ffd27a',dangerSoft:'#2e1416',skySoft:'#0e2238',dangerFill:'#c93434',heroBg:'#14204f',
+    status:{not_started:'#6e7383',on_the_way:'#5ab8ff',arrived_at_pickup:'#a79bff',in_progress:'#3d82ff',completed:'#3dd68c'}}
+};
+const HERO = {heroInk:'#ffffff',heroMuted:'rgba(255,255,255,0.72)',routeBase:'rgba(255,255,255,0.16)',routeAhead:'rgba(255,255,255,0.38)',routeOnTime:'#5ab8ff',routeLate:'#ff6b6b',routeDone:'#3dd68c',routePickup:'#b4a8ff',hazard:'#ffc83d'};
+const STATUS_LABEL = {not_started:'Not started',on_the_way:'On the way',arrived_at_pickup:'Arrived at pickup',in_progress:'In progress',completed:'Completed'};
+const FLOW = Object.keys(STATUS_LABEL);
+
+// Scope variables: each Day/Night panel reads its own tokens.
+const css = Object.entries(T).map(([k,c]) => `.${k}{${Object.entries(c).filter(([,v])=>typeof v==='string').map(([n,v])=>`--${n}:${v}`).join(';')};--brandText:${k==='day'?c.brand:c.accentSky};--heroShadow:${k==='day'?'0 14px 30px rgba(15,31,92,.28)':'none'};--cardShadow:${k==='day'?'0 1px 2px rgba(20,30,80,.06)':'none'};--cardBorder:${k==='day'?'0':'1px solid '+c.line};--sheetShadow:${k==='day'?'0 -10px 32px rgba(14,22,56,.18)':'none'}}`).join('');
+const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+// Icons: 24-unit grid, stroke 2, round caps, 14% tint, as in ReportIcons.tsx.
+const sv = (b, s=26) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
+const I = {
+  clock: sv('<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".14"/><path d="M12 12l3.4 2.2M12 12V6.8"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>'),
+  traffic: sv('<path d="M4 11.5l1.7-4.4A2 2 0 017.6 5.8h8.8a2 2 0 011.9 1.3l1.7 4.4"/><rect x="3" y="11" width="18" height="6.5" rx="2" fill="currentColor" fill-opacity=".14"/><path d="M5.5 17.5v1.7M18.5 17.5v1.7" stroke-width="2.4"/><circle cx="7.3" cy="14.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="16.7" cy="14.2" r="1.5" fill="currentColor" stroke="none"/>'),
+  passenger: sv('<circle cx="10.5" cy="8" r="3.6" fill="currentColor" fill-opacity=".14"/><path d="M3.8 20c.4-3.6 3.2-6 6.7-6s6.3 2.4 6.7 6" fill="currentColor" fill-opacity=".14"/><circle cx="18.6" cy="6.4" r="3.6" fill="currentColor" stroke="none"/><path d="M18.6 4.6v2.2" stroke="var(--bgInk,#fff)" stroke-width="1.7"/>'),
+  arrow: sv('<path d="M5 12h13M13 6l6 6-6 6" stroke-width="2.6"/>', 28),
+  bus: sv('<rect x="2.5" y="6" width="19" height="10" rx="2.5" fill="currentColor" fill-opacity=".2"/><path d="M2.5 11h19M8 6v5M14 6v5"/><circle cx="7" cy="17.5" r="1.8" fill="currentColor"/><circle cx="17" cy="17.5" r="1.8" fill="currentColor"/>', 34),
+  wrench: sv('<path d="M14.7 6.3a4 4 0 00-5.4 5.1L4 16.7 7.3 20l5.3-5.3a4 4 0 005.1-5.4l-2.4 2.4-2.6-.7-.7-2.6z" fill="currentColor" fill-opacity=".14"/>', 28),
+  check: sv('<path d="M5 12.5l4.5 4.5L19 7.5" stroke-width="2.6"/>', 28),
+  calendar: sv('<rect x="3.5" y="5" width="17" height="15" rx="3" fill="currentColor" fill-opacity=".14"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', 36),
+  calendarCheck: sv('<rect x="3.5" y="5" width="17" height="15" rx="3" fill="currentColor" fill-opacity=".14"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/>', 36),
+  cloudOff: sv('<path d="M7 18h10a4 4 0 00.9-7.9A6 6 0 006.4 9.2 4.5 4.5 0 007 18z" fill="currentColor" fill-opacity=".14"/><path d="M3 3l18 18"/>', 36),
+  server: sv('<rect x="4" y="4" width="16" height="7" rx="2" fill="currentColor" fill-opacity=".14"/><rect x="4" y="13" width="16" height="7" rx="2" fill="currentColor" fill-opacity=".14"/><path d="M8 7.5h.01M8 16.5h.01"/>', 36),
+  lock: sv('<rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor" fill-opacity=".14"/><path d="M8 10.5V8a4 4 0 018 0v2.5M12 15v2"/>', 36),
+  swap: sv('<path d="M7 4L3.5 7.5 7 11M3.5 7.5h13M17 13l3.5 3.5L17 20M20.5 16.5h-13"/>', 36),
+  route: sv('<circle cx="6" cy="6" r="2.5" fill="currentColor" fill-opacity=".14"/><circle cx="18" cy="18" r="2.5" fill="currentColor" fill-opacity=".14"/><path d="M8.5 6H15a3 3 0 010 6H9a3 3 0 000 6h6.5"/>', 36),
+  pin: sv('<path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0113 0c0 4.9-6.5 11-6.5 11z" fill="currentColor" fill-opacity=".14"/><circle cx="12" cy="10" r="2.3"/>', 36),
+  warning: sv('<path d="M10.3 4.3L2.6 18a2 2 0 001.7 3h15.4a2 2 0 001.7-3L13.7 4.3a2 2 0 00-3.4 0z" fill="currentColor" fill-opacity=".14"/><path d="M12 9.5v4.5M12 17.5h.01"/>', 36),
+  wifiOff: sv('<path d="M3 3l18 18M8.5 16.5a5 5 0 017 0M5 12.8a10 10 0 015-2.7M14.7 10.3A10 10 0 0119 12.8M12 20h.01"/>', 20)
+};
+
+const sw = (n, v) => `<div><i style="background:${v}"></i><span><b>${n}</b><em>${v}</em></span></div>`;
+const pill = s => `<span class="pill ${['on_the_way','arrived_at_pickup','in_progress'].includes(s)?'live':''}" style="--c:var(--st-${s})"><span class="dot"></span>${STATUS_LABEL[s]}</span>`;
+
+const SPECS = {
+  swCore: k => `<div class="sw">${['brand','headerBg','bg','surface','surface2','ink','inkMuted','line','accentSky','warn','warnSoft','warnInk','flash','danger','dangerSoft','success','successSoft','skySoft'].map(n=>sw(n,T[k][n])).join('')}</div>`,
+  swStatus: k => `<div class="sw">${FLOW.map(s=>sw(STATUS_LABEL[s],T[k].status[s])).join('')}</div>`,
+  swHero: k => `<div class="sw">${sw('heroBg',T[k].heroBg)}${['routeOnTime','routeLate','routeDone','routePickup','hazard','routeAhead'].map(n=>sw(n,HERO[n])).join('')}</div>`,
+  hero: () => heroHTML(),
+  compact: () => `<div class="col">
+    <div class="card"><div class="r"><span class="tags">M-RK 4521</span><span class="pax">38 pax</span></div>
+      <div class="legs"><div class="end"><div class="tm">13:30</div><div class="pl">München Hbf</div></div><div class="mid">40 min<i></i></div><div class="end"><div class="tm">14:10</div><div class="pl">Siemens Campus</div></div></div>
+      <div class="r" style="margin-top:12px">${pill('not_started')}<span class="rel">in 4 h 50 min</span></div></div>
+    <div class="card"><div class="r"><span class="tags">M-TR 2210 <span class="badge" style="background:var(--accentSky);color:var(--bg)">TRANSFER</span><span class="badge" style="background:var(--warn);color:var(--onWarn)">CHANGED</span></span><span class="pax">46 pax</span></div>
+      <div class="legs"><div class="end"><div class="tm">23:40</div><div class="pl">Airport T2 · Bay 14</div></div><div class="mid">1 h 05 min<i></i></div><div class="end"><div class="tm">00:45<sup> +1</sup></div><div class="pl">Hotel Bayerischer Hof</div></div></div>
+      <div class="r" style="margin-top:12px">${pill('not_started')}<span class="rel">Tomorrow</span></div></div></div>`,
+  slide: () => slideHTML('Arrived at pickup', ''),
+  hold: () => `<button class="hold" type="button" aria-label="Complete trip. Press and hold. This can't be undone."><i></i><span>Hold to complete trip · 1.2 s</span></button>`,
+  reports: () => `<div class="col"><div class="tiles">
+      ${[['clock','Running late'],['traffic','Stuck in traffic'],['passenger','Passenger issue']].map(([ic,l])=>`<button type="button" class="tile" aria-pressed="false"><span class="it">${I[ic]}</span>${l}<span class="ok">✓</span></button>`).join('')}
+      <button type="button" class="tile on" aria-pressed="true"><span class="it">${I.clock}</span>Running late<span class="ok">✓</span></button>
+    </div>${slideHTML('Slide to report breakdown','bd')}</div>`,
+  status: () => `<div class="col"><div class="row">${FLOW.map(pill).join('')}</div>
+    <div>${pill('in_progress')}<div class="seg">${FLOW.map((s,i)=>`<i style="${i<=3?'background:var(--st-in_progress)':''}"></i>`).join('')}</div></div>
+    <div class="hdr"><span class="conn" style="--c:var(--success)"><span class="dot"></span>Live</span><span class="conn" style="--c:var(--accentSky)"><span class="dot"></span>Syncing</span><span class="conn" style="--c:var(--danger)"><span class="dot"></span>Offline</span></div></div>`,
+  buttons: () => `<div class="col"><button class="btn lg b-primary" type="button">I'm on the way</button><div class="row">
+    <button class="btn b-secondary" type="button">Refresh</button><button class="btn b-outline" type="button">Copy address</button><button class="btn b-warn" type="button">Confirm change</button><button class="btn b-danger" type="button">Log out</button><button class="btn b-primary" type="button" disabled>Disabled</button></div></div>`,
+  sheet: () => `<div class="col"><div class="banner" role="status"><span class="bt">${I.wifiOff}</span><div><b>No signal</b><span>Showing the schedule saved at 07:58 · 2 updates will send when you're back online</span></div></div>
+    <div class="sheetdemo"><div class="sheet"><div class="grab"></div><h4>Running late · sent to dispatch</h4><p>Delivered · 08:31</p><div class="row" style="flex-wrap:nowrap"><button class="btn b-secondary" type="button" style="flex:1">Undo</button><button class="btn b-primary" type="button" style="flex:1">Done</button></div></div></div></div>`,
+  states: () => `<div class="states">${STATES.map(s=>{const t=TONE[s.tone];return `<div class="st"><span class="art" style="background:var(--${t[0]});color:var(--${t[1]})">${I[s.icon]}</span><b>${s.title}</b><span>${s.body}</span>${s.action?`<small>${s.action}</small>`:''}<span class="tone">${s.where} · ${s.tone}</span></div>`}).join('')}</div>`
+};
+
+const TONE = {neutral:['surface2','ink'],danger:['dangerSoft','danger'],warn:['warnSoft','warnInk'],success:['successSoft','success'],sky:['skySoft','accentSky']};
+const STATES = [
+  {icon:'calendar',tone:'neutral',title:'No jobs scheduled',body:'Nothing is assigned to you for today or the coming days. New jobs appear here automatically.',action:'Refresh',where:'List'},
+  {icon:'calendarCheck',tone:'success',title:'All of today’s jobs are done',body:'No jobs today · enjoy the day off',where:'List'},
+  {icon:'cloudOff',tone:'danger',title:'Can’t reach dispatch',body:'Your phone is offline, and there’s no saved schedule on this device yet. We’ll keep trying.',action:'Retry now',where:'List, first launch'},
+  {icon:'server',tone:'warn',title:'Dispatch is having trouble',body:'Your updates are saved on this phone. Retrying in 12 s.',action:'Call dispatch',where:'List'},
+  {icon:'swap',tone:'warn',title:'Dispatch changed this job',body:'Confirm the change, then update the status again.',action:'Confirm change',where:'Job'},
+  {icon:'route',tone:'neutral',title:'Direct transfer',body:'No stops on the way. Drive from pickup straight to drop-off.',where:'Job · Stops'},
+  {icon:'pin',tone:'danger',title:'Couldn’t open maps',body:'Press and hold the address to copy it.',action:'Copy address',where:'Job · Navigate'},
+  {icon:'lock',tone:'warn',title:'Please sign in again',body:'For security your session ended. ✓ 2 updates saved · they’ll send after sign-in',action:'Use Face ID',where:'Sheet'},
+  {icon:'lock',tone:'danger',title:'Too many attempts',body:'For your security, sign-in is paused for 5 min. You can try again after that, or ask dispatch to reset your password.',where:'Login'},
+  {icon:'warning',tone:'danger',title:'Something went wrong',body:'This screen hit a problem. Your schedule and any unsent updates are safe on this phone.',action:'Reload the app',where:'Crash screen'}
+];
+
+function heroHTML(){
+  return `<div class="hero" data-hero><svg class="rb" aria-hidden="true"></svg>
+    <div class="t1"><span class="cap"><span class="live" style="--c:#5ab8ff"><span class="dot" style="width:9px;height:9px"></span></span>Now · in progress</span><span class="plate">M-RK 4521</span></div>
+    <div class="key">Next stop</div><div class="name">Garching Forschungszentrum</div><div class="detail">Bus stop B</div>
+    <div class="tr"><span class="time">08:42</span><span class="chip">in 6 min</span></div>
+    <div class="foot">Then <b>Siemens Campus</b> · 09:05</div></div>`;
+}
+function slideHTML(label, kind){
+  const thumb = kind==='bd' ? I.wrench : I.arrow;
+  return `<div class="track ${kind}" data-label="${label}"><div class="lbl">${kind==='bd'?label:'Slide · '+label}<em>›››</em></div><div class="fill"><div class="lbl">${kind==='bd'?label:'Slide · '+label}<em>›››</em></div></div><button class="thumb" type="button" aria-label="${kind==='bd'?'Slide to report a breakdown':'Slide to confirm: '+label}">${thumb}</button></div>`;
+}
+
+// Render each spec into a Day and a Night panel.
+for (const el of document.querySelectorAll('[data-spec]')) {
+  const fn = SPECS[el.dataset.spec];
+  const onSurface = el.dataset.on === 'surface';
+  el.innerHTML = ['day','night'].map(k => `<div class="scope ${k}" data-name="${(k==='day'?'Day':'Night')+(onSurface?' · on a card':'')}" style="${onSurface?'background:var(--surface);':''}${FLOW.map(s=>`--st-${s}:${T[k].status[s]}`).join(';')}">${fn(k)}</div>`).join('');
+}
+document.getElementById('heroTop').innerHTML = heroHTML();
+
+// Type scale
+const TYPE = [['display','34/38 · 800 · −0.5','08:42'],['timeXl','44/46 · 800 · −0.8','14:10'],['time','28/32 · 700 · −0.3','13:30'],['title','22/28 · 700','Siemens Campus shuttle'],['bodyLg','18/24 · 600','Slide · Arrived at pickup'],['body','16/22 · 400','No stops on the way. Drive from pickup straight to drop-off.'],['label','13/16 · 700 · caps +0.6','NEXT STOP'],['caption','13/18 · 500','last sync 08:31 · 2 pending']];
+const TS = {display:'800 34px/38px',timeXl:'800 44px/46px',time:'700 28px/32px',title:'700 22px/28px',bodyLg:'600 18px/24px',body:'400 16px/22px',label:'700 13px/16px',caption:'500 13px/18px'};
+const LS = {display:'-.5px',timeXl:'-.8px',time:'-.3px',label:'.6px'};
+document.getElementById('typeRows').innerHTML = TYPE.map(([n,m,s])=>`<div class="typerow"><small><b>${n}</b><br>${m}</small><div style="font:${TS[n]} Onest,sans-serif;letter-spacing:${LS[n]||0}">${s}</div></div>`).join('');
+
+const bars = (id, obj, max, color) => document.getElementById(id).innerHTML = Object.entries(obj).map(([k,v])=>`<div><b>${k}</b><i style="width:${Math.min(100,v/max*100)}%;background:${color}"></i><span>${v}</span></div>`).join('');
+bars('spaceBars',{'space[1]':4,'space[2]':8,'space[3]':12,'space[4]':16,'space[5]':20,'space[6]':24,'space[8]':32},32,'#1677c9');
+bars('radiusBars',{sm:10,md:16,lg:24,xl:32,hero:26},32,'#6c5ce7');
+bars('sizeBars',{tapMin:56,tapPrimary:72,hold:104},104,'#1a8f50');
+
+// Easing curves
+const EASE = [['out','0.22, 1, 0.36, 1','Most entrances and taps'],['inOut','0.65, 0, 0.35, 1','Status segments, colour changes'],['in','0.55, 0, 1, 0.45','Exits']];
+document.getElementById('curves').innerHTML = EASE.map(([n,v,u])=>{const [a,b,c,d]=v.split(',').map(Number);return `<figure><svg viewBox="-6 -6 112 112" preserveAspectRatio="none"><path d="M0 100 H100 M0 100 V0" stroke="var(--pgLine)" fill="none" vector-effect="non-scaling-stroke"/><path d="M0 100 C${a*100} ${100-b*100} ${c*100} ${100-d*100} 100 0" stroke="#1677c9" stroke-width="3" fill="none" vector-effect="non-scaling-stroke"/></svg><figcaption><b>easing.${n}</b><small>cubic-bezier(${v}) · ${u}</small></figcaption></figure>`}).join('');
+
+const MOTION = [['tap','Button press scale to 0.97',120],['base','Status segments, small changes',240],['snapBack','Slider snaps back when released early',320],['sheet','Bottom sheet in',420],['sheetOut','Bottom sheet out',260],['hold','Hold to complete',1200],['holdDrain','An unfinished hold draining',400],['tripMotion.checkedHold','Check-in stays green before the next stop',1100],['flash','Dispatcher change highlight',1600],['pulse','Live status dot',1800],['undoWindow','Undo after a report',5000],['completedLinger','A finished job stays before folding away',2600]];
+document.getElementById('motionRows').innerHTML = MOTION.map(([n,w,ms])=>`<tr><td><code>${n}</code></td><td>${w}</td><td class="n">${ms.toLocaleString('en')}</td></tr>`).join('');
+
+const HAPTICS = [['Slide confirmed','Success notification'],['Hold starts','Selection tick'],['Hold completes · trip completed','Success notification'],['Stop check-in','Light impact'],['Dispatcher change','Two warnings, 400 ms apart'],['Change acknowledged','Medium impact'],['Report sent · back online · voice action','Light impact'],['Breakdown reported','Two warnings, 380 ms apart'],['Face ID recognised','Success notification'],['Face ID failed · login failed','Error notification']];
+document.getElementById('hapticRows').innerHTML = HAPTICS.map(([m,h])=>`<tr><td>${m}</td><td>${h}</td></tr>`).join('');
+
+const SHOTS = [['login-day','Login · Day'],['faceid-night','Face ID · Night'],['list-day','Assignments · Day'],['list-night','Assignments · Night'],['job-day','Job · Day'],['job-night','Job · Night'],['change-day','Dispatcher change'],['offline-night','Offline']];
+document.getElementById('shots').innerHTML = SHOTS.map(([f,c])=>`<figure><img src="screens/${f}.png" alt="${c}" data-f="${f}"><figcaption>${c}</figcaption></figure>`).join('');
+for (const img of document.querySelectorAll('.shots img')) img.addEventListener('error', () => { const d=document.createElement('div'); d.className='ph'; d.textContent='screens/'+img.dataset.f+'.png'; img.replaceWith(d); }, {once:true});
+
+// Route border: the bus runs the hero card's rounded border.
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const NS = 'http://www.w3.org/2000/svg';
+const heroes = [...document.querySelectorAll('[data-hero]')].map(h => ({h, svg:h.querySelector('svg.rb')}));
+function drawBorder(o){
+  const w=o.h.clientWidth, hh=o.h.clientHeight, i=3, r=23;
+  const d=`M${w/2} ${i}H${w-i-r}A${r} ${r} 0 0 1 ${w-i} ${i+r}V${hh-i-r}A${r} ${r} 0 0 1 ${w-i-r} ${hh-i}H${i+r}A${r} ${r} 0 0 1 ${i} ${hh-i-r}V${i+r}A${r} ${r} 0 0 1 ${i+r} ${i}Z`;
+  o.svg.setAttribute('viewBox',`0 0 ${w} ${hh}`);
+  o.svg.innerHTML=`<path d="${d}" fill="none" stroke="${HERO.routeBase}" stroke-width="4"/><path class="ahead" d="${d}" fill="none" stroke="${HERO.routeAhead}" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/><path class="done" d="${d}" fill="none" stroke="${HERO.routeOnTime}" stroke-width="4" stroke-linecap="round"/><g class="cps"></g><g class="bus"><rect x="-12" y="-6.5" width="24" height="13" rx="3.5" fill="#fff"/><rect x="4" y="-4.5" width="5.5" height="9" rx="1.5" fill="${HERO.routeOnTime}"/><rect x="-8.5" y="-4" width="10" height="8" rx="1.2" fill="#cfd6ea"/></g>`;
+  o.path=o.svg.querySelector('.done'); o.len=o.path.getTotalLength();
+  o.svg.querySelector('.cps').innerHTML=[[0,'#fff'],[.22,HERO.routePickup],[.48,'#fff'],[.74,'#fff']].map(([f,c])=>{const p=o.path.getPointAtLength(f*o.len);return `<circle cx="${p.x}" cy="${p.y}" r="5" fill="${c}" stroke="${T.day.heroBg}" stroke-width="2"/>`}).join('');
+  place(o, o.f ?? .36);
+}
+function place(o,f){
+  o.f=f; if(!o.path) return;
+  const L=o.len, p=o.path.getPointAtLength(f*L), q=o.path.getPointAtLength(Math.min(L,f*L+1));
+  o.path.setAttribute('stroke-dasharray',`${f*L} ${L}`);
+  o.svg.querySelector('.bus').setAttribute('transform',`translate(${p.x} ${p.y}) rotate(${Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI})`);
+}
+const ro = new ResizeObserver(() => heroes.forEach(drawBorder));
+heroes.forEach(o => ro.observe(o.h));
+if (!reduce) {
+  let t0=performance.now();
+  const tick = t => { const k=((t-t0)/14000)%1; heroes.forEach(o=>place(o, .26 + .46*k)); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+
+// Slide to confirm
+for (const tr of document.querySelectorAll('.track')) {
+  const th=tr.querySelector('.thumb'), fill=tr.querySelector('.fill'), bd=tr.classList.contains('bd');
+  const label=tr.dataset.label, lbls=tr.querySelectorAll('.lbl');
+  let x=0, start=0, drag=false, max=0;
+  const set = v => { x=v; th.style.transform=`translateX(${v}px)`; fill.style.width=`${v+72}px`; };
+  const measure = () => { max = tr.clientWidth-72; tr.style.setProperty('--tw', tr.clientWidth+'px'); };
+  new ResizeObserver(measure).observe(tr);
+  const confirm = () => {
+    tr.classList.add('snap','done'); set(max);
+    lbls.forEach(l=>l.textContent = bd ? 'Breakdown reported · 08:34' : label+' ✓');
+    th.innerHTML = bd ? I.check : I.bus;
+    setTimeout(() => { tr.classList.remove('done'); lbls.forEach(l=>l.innerHTML=(bd?label:'Slide · '+label)+'<em>›››</em>'); th.innerHTML = bd?I.wrench:I.arrow; set(0); }, bd?2600:1500);
+  };
+  th.addEventListener('pointerdown', e => { if(tr.classList.contains('done')) return; drag=true; start=e.clientX-x; tr.classList.remove('snap'); th.setPointerCapture(e.pointerId); });
+  th.addEventListener('pointermove', e => { if(drag) set(Math.max(0,Math.min(max,e.clientX-start))); });
+  const up = () => { if(!drag) return; drag=false; if (x >= max*.85) confirm(); else { tr.classList.add('snap'); set(0); } };
+  th.addEventListener('pointerup', up); th.addEventListener('pointercancel', up);
+  th.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); if(!tr.classList.contains('done')) confirm(); } });
+}
+
+// Hold to complete
+for (const b of document.querySelectorAll('.hold')) {
+  const bar=b.querySelector('i'), txt=b.querySelector('span');
+  let p=0, raf=0, last=0, dir=0, done=false;
+  const frame = t => { const dt=t-last; last=t; p=Math.max(0,Math.min(1,p+dir*dt/(dir>0?1200:400)));
+    bar.style.transform=`translateX(${(p-1)*100}%)`; b.classList.toggle('over',p>.5);
+    if(p>=1&&!done){ done=true; dir=0; txt.textContent='✓ Trip completed'; setTimeout(()=>{done=false;p=0;bar.style.transform='translateX(-100%)';b.classList.remove('over');txt.textContent='Hold to complete trip · 1.2 s';},1800); }
+    if(dir!==0&&(p>0&&p<1)) raf=requestAnimationFrame(frame); };
+  const go = d => { if(done) return; dir=d; cancelAnimationFrame(raf); last=performance.now(); raf=requestAnimationFrame(frame); };
+  b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); go(1); });
+  b.addEventListener('pointerup', () => go(-1)); b.addEventListener('pointercancel', () => go(-1));
+  b.addEventListener('keydown', e => { if((e.key==='Enter'||e.key===' ')&&!e.repeat){ e.preventDefault(); go(1);} });
+  b.addEventListener('keyup', e => { if(e.key==='Enter'||e.key===' ') go(-1); });
+}
+
+// Report tiles
+for (const t of document.querySelectorAll('.tile')) t.addEventListener('click', () => { const on=t.classList.toggle('on'); t.setAttribute('aria-pressed', on); });
+}
+</script>
+</body>
+</html>
