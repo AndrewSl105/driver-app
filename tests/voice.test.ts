@@ -144,6 +144,17 @@ test('plan: complete before the drop-off is refused; after it, it asks first', (
   assert.equal(planCommand({ intent: 'complete' }, changed, ctxFor(changed)).kind, 'answer');
 });
 
+test('plan: the complete prompt counts passengers in the right number', () => {
+  const sub = (n: number) => {
+    const a = trip({ itinerary: allPassed(trip()), passengers: n, boarded: undefined });
+    const p = planCommand({ intent: 'complete' }, a, ctxFor(a));
+    return p.kind === 'confirm' ? p.card.sub : null;
+  };
+  assert.equal(sub(1), '1 passenger · can’t be undone');
+  assert.equal(sub(2), '2 passengers · can’t be undone');
+  assert.equal(sub(0), '0 passengers · can’t be undone');
+});
+
 test('plan: breakdown always asks first; a report inside its cooldown is not sent twice', () => {
   const a = trip();
   assert.equal(planCommand({ intent: 'breakdown' }, a, ctxFor(a)).kind, 'confirm');

@@ -20,6 +20,7 @@ import { CountdownRing } from '../../../shared/ui/CountdownRing';
 import { haptics } from '../../../shared/lib/haptics';
 import { easing, fonts, functional, motion, space, tripMotion, useTheme } from '../../../shared/ui/theme';
 import { t } from '../i18n';
+import { plural } from '../../../shared/lib/i18n';
 
 /**
  * Zone 1, "Now": the next stop and the one primary action on the screen.
@@ -371,7 +372,7 @@ function CompletedState({ a, offset }: { a: Assignment; offset: number }) {
   const p = delay === null ? null : punctuality(delay);
   const facts = [
     done ? formatClockAt(done.at, offset) : null,
-    t('completed.passengers', { n: a.boarded ?? a.passengers }),
+    t(`completed.passengers${plural(a.boarded ?? a.passengers)}`, { n: a.boarded ?? a.passengers }),
     p ? (p.kind === 'on_time' ? t('completed.onTime') : formatPunctuality(p)) : null,
   ]
     .filter(Boolean)

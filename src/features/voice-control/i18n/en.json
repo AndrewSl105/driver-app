@@ -67,7 +67,8 @@
       "notStarted": "The trip hasn’t started yet",
       "notDoneReply": "Not yet. Check in at the drop-off first.",
       "askTitle": "Complete the trip?",
-      "askSub": "{n} passengers · can’t be undone",
+      "askSub_one": "{n} passenger · can’t be undone",
+      "askSub_other": "{n} passengers · can’t be undone",
       "askReply": "Complete the trip? Say yes or no."
     },
     "call": {

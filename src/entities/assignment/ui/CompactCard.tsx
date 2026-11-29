@@ -9,6 +9,7 @@ import type { Assignment } from '../model/types';
 import { Txt } from '../../../shared/ui/components';
 import { StatusPill } from './StatusProgress';
 import { easing, fonts, motion, space, useTheme } from '../../../shared/ui/theme';
+import { plural } from '../../../shared/lib/i18n';
 
 /**
  * Every open job that isn't the current one. Times are the big figures; each place appears once,
@@ -48,7 +49,7 @@ export function CompactCard({ assignment: a, now, onPress }: { assignment: Assig
         end,
         nextDay: plus ? t('compactCard.a11yNextDay') : '',
         to: a.end.place,
-        n: a.passengers,
+        passengers: t(`summary.passengers${plural(a.passengers)}`, { n: a.passengers }),
       })}
     >
       <Animated.View

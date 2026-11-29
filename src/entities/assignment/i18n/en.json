@@ -163,7 +163,7 @@
     "a11yThen": " Then {name}{tail}."
   },
   "compactCard": {
-    "a11y": "{changed}{start} {from} to {end}{nextDay} {to}. {n} passengers.",
+    "a11y": "{changed}{start} {from} to {end}{nextDay} {to}. {passengers}.",
     "a11yChanged": "Changed by dispatch. ",
     "a11yNextDay": " next day",
     "pax": "{n} pax",

@@ -16,6 +16,7 @@ import { activeReport, advanceBlockedReason, type Assignment, type AssignmentSta
 import { formatPhone } from '../../../shared/lib/phone';
 import type { Command } from './parseCommand';
 import { t } from '../i18n';
+import { plural } from '../../../shared/lib/i18n';
 
 export type VoiceTone = 'brand' | 'warn' | 'danger' | 'success' | 'muted';
 export type VoiceIcon = 'checkin' | 'late' | 'traffic' | 'passenger' | 'breakdown' | 'complete' | 'next' | 'call' | 'undo' | 'info' | 'unknown';
@@ -207,7 +208,7 @@ export function planCommand(cmd: Command, a: Assignment, ctx: PlanContext): Voic
       return {
         kind: 'confirm',
         effect: { type: 'complete' },
-        card: { tone: 'success', icon: 'complete', title: t('plan.complete.askTitle'), sub: t('plan.complete.askSub', { n: onBoard }) },
+        card: { tone: 'success', icon: 'complete', title: t('plan.complete.askTitle'), sub: t(`plan.complete.askSub${plural(onBoard)}`, { n: onBoard }) },
         reply: t('plan.complete.askReply'),
       };
     }

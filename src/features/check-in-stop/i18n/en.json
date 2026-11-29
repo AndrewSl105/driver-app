@@ -32,7 +32,8 @@
   "completed": {
     "title": "Trip completed",
     "a11y": "Trip completed. {facts}",
-    "passengers": "{n} passengers",
+    "passengers_one": "{n} passenger",
+    "passengers_other": "{n} passengers",
     "onTime": "on time",
     "separator": " · "
   }
