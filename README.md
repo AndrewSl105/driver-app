@@ -17,6 +17,23 @@
 
 ---
 
+<div align="center">
+
+[![Try the app in your browser](https://img.shields.io/badge/Try_the_app-in_your_browser-D7263D?style=for-the-badge&logo=googlechrome&logoColor=white)](https://andrewsl105.github.io/driver-app/app/)
+&nbsp;
+[![Style guide](https://img.shields.io/badge/Style_guide-Rukh_design_system-001C4F?style=for-the-badge&logo=materialdesign&logoColor=white)](https://andrewsl105.github.io/driver-app/)
+
+</div>
+
+> [!IMPORTANT]
+> ❗ **Try the app now, no install:** [**andrewsl105.github.io/driver-app/app**](https://andrewsl105.github.io/driver-app/app/).
+> The whole app runs in the browser (best at phone width); **Use demo account** on the login screen signs you in with one tap.
+>
+> ❗ **Style guide:** [**andrewsl105.github.io/driver-app**](https://andrewsl105.github.io/driver-app/): colour, type, motion,
+> working components and screenshots of the "Rukh" design system.
+>
+> ❗ **Best experience:** run it natively on an iPhone with Expo Go, see [Quick start](#-quick-start).
+
 ## 📋 The brief
 
 The client is a bus operator running **employee shuttles** and **coach transfers for tour groups**.
@@ -54,18 +71,38 @@ Built with Expo (React Native) + TypeScript, plus a zero-dependency Node mock se
 
 ## 🚀 Quick start
 
-> [!TIP]
-> **No install:** open the [web demo](https://andrewsl105.github.io/driver-app/app/) in any browser (best at phone width).
-> It has no server: the mock API runs inside the page and keeps its data in your browser, so your
-> changes stay yours. **Reset mock data** in the debug panel starts over.
-
-Requires **Node 20+**.
+Requires **Node 20+**. One command starts the mock API and Metro together, in one terminal;
+**Ctrl+C** stops both.
 
 ```bash
 npm install
-npm run server        # mock API on :4000 (keep it running)
-npm run web           # in a 2nd terminal; or `npm start` and scan the QR with Expo Go
+npm run dev           # mock API on :4000 + Metro, with the QR code
 ```
+
+> [!IMPORTANT]
+> 📱 **For the native experience, open it on your iPhone.** Install **Expo Go** (latest, SDK 58) from the App Store,
+> put the phone on the same Wi-Fi as this computer and scan the QR code from `npm run dev` with the Camera app.
+> The app then runs natively: real haptics, gestures, keep-awake and native navigation. It finds the mock API on
+> this computer by itself (the Metro host's LAN address).
+>
+> Guest or office Wi-Fi where devices can't see each other? Use `npm run dev:tunnel`: the API rides the same
+> tunnel through Metro's `/mock-api` proxy.
+
+| To run it | Command |
+| --- | --- |
+| On a phone with Expo Go (**recommended**) | `npm run dev`, then scan the QR code |
+| In the browser on this computer | `npm run dev:web` |
+| On a phone, on a network that blocks devices from each other | `npm run dev:tunnel` |
+| In an iOS simulator / Android emulator | `npm run dev`, then press `i` / `a` |
+
+Metro keeps the terminal, so its shortcuts work as usual (`r` reload, `w` web, `j` debugger, `?` all);
+the mock API's lines are prefixed with `[api]`. `scripts/dev.mjs` explains why it isn't `concurrently`:
+Expo only prints the QR code and takes key presses when it owns a real terminal.
+
+> [!TIP]
+> **Nothing to install at all?** The [web demo](https://andrewsl105.github.io/driver-app/app/) needs no server: the mock
+> API runs inside the page and keeps its data in your browser, so your changes stay yours. **Reset mock data**
+> in the debug panel starts over.
 
 > [!TIP]
 > **Demo login:** `driver@49x.test` **or** `+49 151 12345678`, password `shuttle123`.
@@ -77,6 +114,8 @@ npm run web           # in a 2nd terminal; or `npm start` and scan the QR with E
 
 | Command | What it does |
 | --- | --- |
+| `npm run dev` / `dev:web` / `dev:tunnel` | Mock API + Metro in one terminal (extra flags go to `expo start`, e.g. `npm run dev -- --clear`) |
+| `npm run server` | Only the mock API on :4000 (when Metro runs elsewhere) |
 | `npm run server:reset` | Re-seed data and move the schedule to **today** |
 | `npm run server:flaky` | 800 ms latency, 40% dropped requests: try the offline queue |
 | `npm test` | Unit tests (status machine, day grouping, midnight cases, outbox, stop delays, directions) |
@@ -84,6 +123,7 @@ npm run web           # in a 2nd terminal; or `npm start` and scan the QR with E
 | `npm run lint` | ESLint (`eslint-config-expo`) |
 | `npm run lint:layers` | Feature-Sliced Design import rules (`scripts/check-layers.mjs`) |
 | `npm run check` | typecheck + lint + layers + tests |
+| `npm run export:demo` | The GitHub Pages web demo into `dist/app` (no server; the mock API runs in the browser) |
 
 </details>
 
