@@ -141,6 +141,8 @@ td.n{text-align:right;white-space:nowrap}
 .track.done .thumb{background:#fff;color:var(--success)}
 .track.done .fill{background:var(--success)}
 .track.done .fill .lbl{color:var(--onSuccess)}
+/* Confirmed, the thumb is parked at the right end: the label keeps its 80 px clear on that side instead. */
+.track.done:not(.bd) .lbl{padding:0 80px 0 16px}
 .track.done .thumb .ic-bus{animation:rev .45s steps(1,end)}
 @keyframes rev{0%{translate:-1px .5px}20%{translate:1px -.5px}40%{translate:-1px 0}60%{translate:1px .5px}80%,100%{translate:0 0}}
 .track.snap .fill{transition:width .32s cubic-bezier(.65,0,.35,1)}

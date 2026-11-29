@@ -326,7 +326,7 @@ export function SlideToConfirm({
       {...a11y}
     >
       {/* Layer A: the label on the track. */}
-      <View style={[styles.labelLayer, { right: 0 }]} pointerEvents="none">
+      <View style={[styles.labelLayer, done && styles.labelLayerDone, { right: 0 }]} pointerEvents="none">
         {labelLayer(colors.ink)}
       </View>
 
@@ -336,7 +336,7 @@ export function SlideToConfirm({
           ? puffs.map((p, k) => <Puff key={k} progress={p} path={paths[k]} color={puffColor} max={max} />)
           : null}
         {/* Layer B: the same label, light, the track's full width from the fill's left edge. */}
-        <View style={[styles.labelLayer, { width: trackWidth }]}>{labelLayer(done ? onSuccess : colors.onBrand)}</View>
+        <View style={[styles.labelLayer, done && styles.labelLayerDone, { width: trackWidth }]}>{labelLayer(done ? onSuccess : colors.onBrand)}</View>
       </Animated.View>
 
       <GestureDetector gesture={pan}>
@@ -396,6 +396,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Mirrored while confirmed, so "Arrived at pickup ✓" never runs under the thumb parked at the right end.
+  labelLayerDone: { paddingLeft: space[4], paddingRight: LABEL_LEFT },
   label: { fontFamily: fonts[700], fontSize: 18, lineHeight: 22, flexShrink: 1 },
   chevrons: { fontFamily: fonts[700], fontSize: 18, marginLeft: space[2], letterSpacing: -3 },
   thumb: {
