@@ -22,6 +22,7 @@ import {
   type SyncNotices,
 } from './sync';
 import type { Assignment, AssignmentStatus, PendingOp, ReportCode } from './types';
+import { useHydrateSnapshot } from './useHydrateSnapshot';
 
 /*
  * SERVER STATE                                          CLIENT STATE
@@ -153,24 +154,8 @@ export function AssignmentsProvider({ driverId, token, onUnauthorized, onAuthori
     [queryClient, queryKey, outboxStore, noticesStore],
   );
 
-  // ---- hydrate from disk (same per-driver snapshot as before: no migration)
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    snapshotStorage.loadAssignments(driverId).then((snap) => {
-      if (cancelled) return;
-      const saved: ServerCache = { assignments: snap?.server ?? [], syncedAt: snap?.lastSyncedAt ?? null };
-      // A list already in memory (the app was locked, not killed) is at least as new as the saved one.
-      if (cacheExists(saved) && queryClient.getQueryData(queryKey) === undefined) {
-        queryClient.setQueryData<ServerCache>(queryKey, saved, { updatedAt: 0 });
-      }
-      outboxStore.set((s) => ({ ...s, outbox: snap?.outbox ?? [] }));
-      setHydrated(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [driverId, queryClient, queryKey, outboxStore]);
+  // ---- hydrate from disk
+  const hydrated = useHydrateSnapshot(driverId, queryKey, outboxStore);
 
   // ---- one send = one TanStack mutation (no retry: the queue decides what happens after a failure)
   const sendOp = useCallback(

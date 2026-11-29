@@ -2,18 +2,11 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { easing, fonts, functional, motion, radius, space, useTheme } from '../../../shared/ui/theme';
 import { t } from '../i18n';
+import { useChevronNudge } from './useChevronNudge';
 
 const H = 64;
 const THUMB = 52;
@@ -38,33 +31,17 @@ export function BreakdownSlide({
   onConfirm: () => void;
 }) {
   const { colors } = useTheme();
-  const reduced = useReducedMotion();
   const reported = reportedAt !== null;
 
   const x = useSharedValue(0);
   const max = useSharedValue(0);
-  const chev = useSharedValue(0);
 
   // Undo (or a fresh screen) resets the thumb; a confirmed report keeps it at the end.
   useEffect(() => {
     x.set(reported ? max.get() : withTiming(0, { duration: motion.snapBack, easing: easing.inOut, ...functional }));
   }, [reported, x, max]);
 
-  useEffect(() => {
-    cancelAnimation(chev);
-    chev.set(0);
-    if (reduced || reported || !animate) return;
-    chev.set(
-      withRepeat(
-        withSequence(
-          withTiming(1, { duration: motion.chevron / 2, easing: easing.inOut }),
-          withTiming(0, { duration: motion.chevron / 2, easing: easing.inOut }),
-        ),
-        -1,
-      ),
-    );
-    return () => cancelAnimation(chev);
-  }, [reduced, reported, animate, chev]);
+  const chevStyle = useChevronNudge(!reported && animate);
 
   const confirm = () => {
     if (reported || disabled) return;
@@ -92,7 +69,6 @@ export function BreakdownSlide({
 
   const thumbStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() - max.get() }] }));
-  const chevStyle = useAnimatedStyle(() => ({ opacity: 0.35 + 0.5 * chev.get(), transform: [{ translateX: 6 * chev.get() }] }));
 
   const label = reported ? t('breakdown.reported', { time: reportedAt }) : t('breakdown.slide');
   const body = (

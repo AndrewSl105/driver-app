@@ -1,18 +1,10 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useEffect } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { formatPhone, telUrl } from '../lib/phone';
 import { fonts, radius, space, useTheme } from './theme';
 import { t } from '../i18n';
+import { useWiggle } from './useWiggle';
 
 /** Opens the phone app on dispatch's number (the call row and the voice command "call dispatch"). */
 export function dialDispatch(phone: string) {
@@ -26,27 +18,7 @@ export function dialDispatch(phone: string) {
  */
 export function CallRow({ phone, urgent, animate }: { phone: string; urgent: boolean; animate: boolean }) {
   const { colors } = useTheme();
-  const reduced = useReducedMotion();
-  const wiggle = useSharedValue(0);
-  useEffect(() => {
-    cancelAnimation(wiggle);
-    wiggle.set(0);
-    if (!urgent || !animate || reduced) return;
-    wiggle.set(
-      withRepeat(
-        withSequence(
-          withTiming(-12, { duration: 90 }),
-          withTiming(12, { duration: 180 }),
-          withTiming(-12, { duration: 180 }),
-          withTiming(0, { duration: 90 }),
-          withTiming(0, { duration: 460 }),
-        ),
-        -1,
-      ),
-    );
-    return () => cancelAnimation(wiggle);
-  }, [urgent, animate, reduced, wiggle]);
-  const iconStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${wiggle.get()}deg` }] }));
+  const iconStyle = useWiggle(urgent && animate);
 
   const fg = urgent ? colors.onWarn : colors.ink;
   const pretty = formatPhone(phone);

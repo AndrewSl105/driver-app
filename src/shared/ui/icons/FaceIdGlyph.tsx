@@ -1,20 +1,30 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  useAnimatedProps,
-  useAnimatedReaction,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useAnimatedReaction } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
-import { authMotion, easing, functional } from '../theme';
+import { CHECK_LEN, useFaceIdMotion, type FaceIdPhase } from './useFaceIdMotion';
+
+export type { FaceIdPhase };
+
+const VB = 32;
+const CORNERS = 'M3 10V6a3 3 0 0 1 3-3h4M22 3h4a3 3 0 0 1 3 3v4M29 22v4a3 3 0 0 1-3 3h-4M10 29H6a3 3 0 0 1-3-3v-4';
+const EYES_NOSE = 'M11 12v2.5M21 12v2.5M16 12v6a1.5 1.5 0 0 1-1.5 1.5H14';
+const SMILE = 'M11.5 22c2.5 2 6.5 2 9 0';
+const CHECK = 'M10 16.5l4 4 8-8.5';
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const NATIVE = Platform.OS !== 'web';
+
+function Layer({ size, style, children }: { size: number; style?: object; children: ReactNode }) {
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: size, height: size }, style]}>
+      <Svg width={size} height={size} viewBox={`0 0 ${VB} ${VB}`}>
+        {children}
+      </Svg>
+    </Animated.View>
+  );
+}
 
 /**
  * The Face ID glyph, in the icon family's line style: a 32-unit grid, stroke 2, round caps and joins.
@@ -31,61 +41,8 @@ import { authMotion, easing, functional } from '../theme';
  *
  * Reduce Motion: no breathing loop; the fade and the ✓ still play.
  */
-export type FaceIdPhase = 'idle' | 'scanning' | 'success' | 'failed';
-
-const VB = 32;
-const CORNERS = 'M3 10V6a3 3 0 0 1 3-3h4M22 3h4a3 3 0 0 1 3 3v4M29 22v4a3 3 0 0 1-3 3h-4M10 29H6a3 3 0 0 1-3-3v-4';
-const EYES_NOSE = 'M11 12v2.5M21 12v2.5M16 12v6a1.5 1.5 0 0 1-1.5 1.5H14';
-const SMILE = 'M11.5 22c2.5 2 6.5 2 9 0';
-const CHECK = 'M10 16.5l4 4 8-8.5';
-/** A little longer than the ✓ path (≈ 17.3 units). */
-const CHECK_LEN = 18;
-
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-const NATIVE = Platform.OS !== 'web';
-
-function Layer({ size, style, children }: { size: number; style?: object; children: ReactNode }) {
-  return (
-    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: size, height: size }, style]}>
-      <Svg width={size} height={size} viewBox={`0 0 ${VB} ${VB}`}>
-        {children}
-      </Svg>
-    </Animated.View>
-  );
-}
-
 export function FaceIdGlyph({ size = 64, color, phase = 'idle' }: { size?: number; color: string; phase?: FaceIdPhase }) {
-  const reduced = useReducedMotion();
-  const corners = useSharedValue(1);
-  const features = useSharedValue(1);
-  const check = useSharedValue(CHECK_LEN); // dash offset: CHECK_LEN = hidden, 0 = drawn
-
-  useEffect(() => {
-    cancelAnimation(corners);
-    cancelAnimation(features);
-    cancelAnimation(check);
-    if (phase === 'scanning') {
-      check.set(CHECK_LEN);
-      corners.set(1);
-      features.set(1);
-      if (reduced) return;
-      const half = authMotion.breathe / 2;
-      corners.set(withRepeat(withSequence(withTiming(0.88, { duration: half, easing: easing.inOut }), withTiming(1, { duration: half, easing: easing.inOut })), -1));
-      features.set(withRepeat(withSequence(withTiming(0.35, { duration: half, easing: easing.inOut }), withTiming(1, { duration: half, easing: easing.inOut })), -1));
-    } else if (phase === 'success') {
-      features.set(withTiming(0, { duration: 200, ...functional }));
-      corners.set(withTiming(1.08, { duration: 350, easing: easing.inOut, ...functional }));
-      check.set(withDelay(100, withTiming(0, { duration: authMotion.checkDraw, easing: easing.out, ...functional })));
-    } else {
-      corners.set(withTiming(1, { duration: 200, ...functional }));
-      features.set(withTiming(1, { duration: 200, ...functional }));
-      check.set(CHECK_LEN);
-    }
-  }, [phase, reduced, corners, features, check]);
-
-  const cornerStyle = useAnimatedStyle(() => ({ transform: [{ scale: corners.get() }] }));
-  const featureStyle = useAnimatedStyle(() => ({ opacity: features.get() }));
-  const checkProps = useAnimatedProps(() => ({ strokeDashoffset: check.get() }));
+  const { check, cornerStyle, featureStyle, checkProps } = useFaceIdMotion(phase);
 
   const [webCheck, setWebCheck] = useState(CHECK_LEN);
   useAnimatedReaction(
