@@ -205,6 +205,8 @@ function PasswordForm({
   /** Too many attempts: sign-in is paused until then (epoch ms). */
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  /** The Face ID prompt is open: a second tap must not start another sign-in. */
+  const faceBusy = useRef(false);
   const { shake, style: shakeStyle } = useShake();
 
   // After "Use password" / a lockout: identifier filled, cursor in the password field.
@@ -226,10 +228,15 @@ function PasswordForm({
     const idProblem = validateIdentifier(id);
     if (idProblem) return fail(idProblem, 'id');
     if (!password) return fail('Enter your password.', 'pw');
+    await signInWith(id, password);
+  };
+
+  /** The request and the "✓ Signed in" hand-off, shared by the password and the Face ID demo paths. */
+  const signInWith = async (id: string, pw: string) => {
     setError(null);
     setPhase('busy');
     try {
-      const s = await authenticate(id, password);
+      const s = await authenticate(id, pw);
       setPhase('done');
       haptics.slideConfirmed();
       await new Promise((r) => setTimeout(r, authMotion.signedInHold));
@@ -246,6 +253,29 @@ function PasswordForm({
         return;
       }
       fail(err.message, err.kind === 'credentials' ? 'pw' : null);
+    }
+  };
+
+  /**
+   * Demo: the simulated Face ID prompt, then a normal sign-in to the demo account (a fresh session,
+   * so it also works when the saved one has expired). A miss falls back to the password field.
+   */
+  const faceSignIn = async () => {
+    if (phase !== 'idle' || faceBusy.current) return;
+    faceBusy.current = true;
+    setError(null);
+    try {
+      const r = await biometrics.authenticate();
+      if (r.success) {
+        onIdentifier(DEMO.identifier);
+        setPassword('');
+        await signInWith(DEMO.identifier, DEMO.password);
+      } else if (r.error !== 'cancelled') {
+        fail('Face ID didn’t recognise you. Enter your password.', 'pw');
+        passwordRef.current?.focus();
+      }
+    } finally {
+      faceBusy.current = false;
     }
   };
 
@@ -368,6 +398,31 @@ function PasswordForm({
           ) : null}
         </Animated.View>
       </Animated.View>
+
+      <Pressable
+        onPress={faceSignIn}
+        disabled={phase !== 'idle'}
+        style={styles.faceBtn}
+        accessibilityRole="button"
+        accessibilityLabel="Sign in with Face ID"
+        accessibilityHint="Demo: scans your face, then signs in to the demo account"
+        accessibilityState={{ disabled: phase !== 'idle' }}
+      >
+        {({ pressed }) => (
+          <>
+            <View
+              style={[
+                styles.faceTile,
+                { backgroundColor: colors.surface, borderColor: colors.line },
+                pressed && { transform: [{ scale: 0.96 }] },
+              ]}
+            >
+              <FaceIdGlyph size={36} color={scheme === 'night' ? '#7b93ff' : colors.brand} />
+            </View>
+            <Text style={[styles.faceLabel, { color: colors.ink }]}>Sign in with Face ID</Text>
+          </>
+        )}
+      </Pressable>
     </LoginShell>
   );
 }
@@ -538,6 +593,9 @@ const styles = StyleSheet.create({
   // 44 px touch target; the negative margins keep the row as tall as the 18 px label.
   forgot: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space[2], marginVertical: -13, marginRight: -space[2] },
   forgotText: { fontFamily: fonts[700], fontSize: 14, lineHeight: 18 },
+  faceBtn: { alignSelf: 'center', alignItems: 'center', gap: space[2], marginTop: space[6], minWidth: 160, paddingVertical: space[1] },
+  faceTile: { width: 64, height: 64, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  faceLabel: { fontFamily: fonts[700], fontSize: 15, lineHeight: 20 },
   primary: { minHeight: 64, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[4] },
   primaryText: { fontFamily: fonts[700], fontSize: 19, color: '#ffffff' },
   hint: { textAlign: 'center', fontFamily: fonts[500], fontSize: 13, lineHeight: 18, marginTop: space[2] },

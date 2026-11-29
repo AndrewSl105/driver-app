@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { userMessage } from '../../data/errors';
 import { formatSyncTime } from '../../domain/connection';
-import { durationMinutes, endDayOffset, formatDuration, parseWallClock } from '../../domain/schedule';
+import { buildRoute } from '../../domain/route';
 import { actionCopy, emptyCopy, jobPhrase } from '../../domain/stateCopy';
 import { advanceBlockedReason, NEXT_ACTION_LABEL, nextStatus, STATUS_LABEL } from '../../domain/status';
 import type { ReportCode } from '../../domain/types';
@@ -27,14 +27,14 @@ import { NowCard } from '../../ui/NowCard';
 import { StopsList } from '../../ui/StopsList';
 import { haptics } from '../../ui/haptics';
 import { JOB_PANEL_OVERLAP, JobHeader } from '../../ui/JobHeader';
-import { ItineraryTimeline } from '../../ui/ItineraryTimeline';
 import { VOICE_BAR_ESTIMATE, VoiceBar } from '../../ui/VoiceBar';
 import { VOICE_SHEET_ID, VoiceSheet, type VoiceActions } from '../../ui/VoiceSheet';
 import { voiceAvailable } from '../../voice/voicePlan';
-import { NavigateButton } from '../../ui/NavigateButton';
 import { recentChanges } from '../../ui/recentChanges';
 import { useSheet } from '../../ui/SheetHost';
 import { SlideToConfirm } from '../../ui/SlideToConfirm';
+import { RouteCard } from '../../ui/RouteCard';
+import { DispatchNote } from '../../ui/DispatchNote';
 import { VehicleCard } from '../../ui/VehicleCard';
 import { ErrorScreen, RouteErrorBoundary, SectionEmpty, SkeletonList } from '../../ui/states';
 import { fonts, space, useTheme } from '../../ui/theme';
@@ -223,7 +223,7 @@ export default function AssignmentDetailsScreen() {
   const pending = outbox.filter((o) => o.assignmentId === a.id).length;
   const tripActive = a.status === 'in_progress';
   const dispatchPhone = session?.dispatch.phone;
-  const startClock = parseWallClock(a.start.time);
+  const route = buildRoute(a);
 
   const openBoarding = () => {
     const openedFor = a.version;
@@ -346,36 +346,14 @@ export default function AssignmentDetailsScreen() {
 
           {(
             <>
-              <SectionLabel>Pickup → drop-off</SectionLabel>
-              <Card style={{ gap: space[3] }}>
-                <Place time={startClock.time} place={a.start.place} caption="Pickup" />
-                <Place
-                  time={parseWallClock(a.end.time).time}
-                  plus={endDayOffset(a)}
-                  place={a.end.place}
-                  caption={`Drop-off · ${formatDuration(durationMinutes(a))}`}
-                />
-                {a.status !== 'completed' ? (
-                  <NavigateButton place={a.start.place} location={a.start.location} label="Navigate to pickup" />
-                ) : null}
-              </Card>
+              {/* Route: pickup → stops → drop-off in one block; nothing else repeats these places or times. */}
+              <ZoneLabel left="Route" right={route.summary} />
+              <RouteCard route={route} pickupPlace={a.start.place} showNavigate={a.status !== 'completed'} />
+
+              {a.notes ? <DispatchNote text={a.notes} /> : null}
 
               <SectionLabel>Vehicle</SectionLabel>
               <VehicleCard assignment={a} />
-
-              {a.notes ? (
-                <>
-                  <SectionLabel>Notes from dispatch</SectionLabel>
-                  <Card>
-                    <Txt>{a.notes}</Txt>
-                  </Card>
-                </>
-              ) : null}
-
-              <SectionLabel>Itinerary</SectionLabel>
-              <Card style={{ paddingBottom: space[3] }}>
-                <ItineraryTimeline assignment={a} onCheckIn={checkIn} />
-              </Card>
 
               {a.status !== 'completed' ? dispatch : null}
             </>
@@ -430,41 +408,9 @@ function ZoneLabel({ left, right }: { left: string; right?: string }) {
   );
 }
 
-function Place({ time, place, caption, plus = 0 }: { time: string; place: string; caption: string; plus?: number }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.place} accessible accessibilityLabel={`${caption}: ${time}${plus ? ' next day' : ''}, ${place}`}>
-      {/* "+1" on its own line: inline it pushed "HH:mm" past the column and wrapped it. */}
-      <View style={styles.placeTimeCol}>
-        <Text style={[styles.placeTime, { color: colors.ink }]} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_SCALE} adjustsFontSizeToFit minimumFontScale={0.7}>
-          {time}
-        </Text>
-        {plus > 0 ? (
-          <Text style={[styles.plus, { color: colors.accentSky }]} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_SCALE}>
-            +{plus} day
-          </Text>
-        ) : null}
-      </View>
-      <View style={{ flex: 1 }}>
-        <Txt variant="bodyLg">{place}</Txt>
-        <Txt variant="caption" color={colors.inkMuted}>
-          {caption}
-        </Txt>
-      </View>
-    </View>
-  );
-}
-
-/** "HH:mm" at 20/800 is about 61 px; the 72 px column holds it to ~1.15x, adjustsFontSizeToFit backs it up. */
-const TIME_MAX_SCALE = 1.15;
-
 const styles = StyleSheet.create({
   panel: { marginTop: -JOB_PANEL_OVERLAP },
   content: { padding: space[4], paddingTop: space[5], maxWidth: 640, width: '100%', alignSelf: 'center' },
-  place: { flexDirection: 'row', gap: space[3], alignItems: 'flex-start' },
-  placeTimeCol: { width: 72, flexShrink: 0 },
-  placeTime: { fontFamily: fonts[800], fontSize: 20, lineHeight: 24, fontVariant: ['tabular-nums'] },
-  plus: { fontFamily: fonts[800], fontSize: 12, lineHeight: 16 },
   zone: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 20, marginBottom: 8, marginHorizontal: space[1] },
   zoneLeft: { fontFamily: fonts[800], fontSize: 13, letterSpacing: 0.8, textTransform: 'uppercase' },
   zoneRight: { fontFamily: fonts[600], fontSize: 13 },

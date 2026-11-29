@@ -17,7 +17,8 @@ import { fonts, radius, tripMotion, useTheme } from './theme';
  * One report in the Need help panel. Tap: the icon plays its "send" animation, then the report goes
  * out. Sent and still active: the tile turns YELLOW (dispatch knows, the problem is still open;
  * green stays for finished things), a ✓ badge springs in and the icon keeps a quiet loop.
- * A second tap while active only shakes the tile.
+ * A second tap while active withdraws the report (the tile goes back to plain). A tap while the first
+ * one is still sending only shakes the tile, so a double tap with gloves neither sends twice nor undoes.
  */
 export function ReportTile({
   code,
@@ -26,6 +27,7 @@ export function ReportTile({
   animate,
   disabled,
   onSend,
+  onCancel,
 }: {
   code: ReportCode;
   label: string;
@@ -35,6 +37,8 @@ export function ReportTile({
   animate: boolean;
   disabled?: boolean;
   onSend: () => void;
+  /** Second tap on an active tile: withdraw the report. */
+  onCancel: () => void;
 }) {
   const { colors } = useTheme();
   const reduced = useReducedMotion();
@@ -59,7 +63,12 @@ export function ReportTile({
   }, [active, reduced, badge]);
 
   const press = () => {
-    if (active || sending) {
+    if (active && !sending) {
+      haptics.reportSent();
+      onCancel();
+      return;
+    }
+    if (sending) {
       if (!reduced) {
         const q = tripMotion.shake / 6;
         shake.set(
@@ -92,14 +101,14 @@ export function ReportTile({
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ disabled: !!disabled, selected: active }}
-        accessibilityHint={active ? 'Already sent to dispatch' : 'Tells dispatch'}
+        accessibilityHint={active ? 'Sent to dispatch. Tap again to withdraw' : 'Tells dispatch'}
         style={({ pressed }) => [
           styles.tile,
           {
             backgroundColor: active ? colors.warnSoft : colors.surface,
             borderColor: active ? colors.warn : 'transparent',
           },
-          pressed && !active && { transform: [{ scale: 0.97 }] },
+          pressed && { transform: [{ scale: 0.97 }] },
         ]}
       >
         <View style={[styles.iconTile, { backgroundColor: active ? colors.warn : colors.surface2 }]}>

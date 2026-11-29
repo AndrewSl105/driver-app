@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { activeReport as findActiveReport, openBreakdown } from '../domain/reports';
 import { formatClockAt, parseWallClock } from '../domain/schedule';
@@ -8,7 +9,7 @@ import { CallRow } from './CallRow';
 import { haptics } from './haptics';
 import { REPORT_SHEET_ID, REPORT_TITLE, ReportSheet } from './ReportPopup';
 import { ReportTile } from './ReportTile';
-import { useSheet } from './SheetHost';
+import { useSheet, useToast } from './SheetHost';
 import { space, useTheme } from './theme';
 
 const TILES: ReportCode[] = ['delay_10', 'traffic', 'passenger_issue'];
@@ -16,7 +17,8 @@ const TILES: ReportCode[] = ['delay_10', 'traffic', 'passenger_issue'];
 /**
  * "Need help?": a recessed panel with three one-tap reports, a breakdown slider and a quiet call row.
  * Every report goes out at once through the offline queue and opens the large bottom sheet with a 5 s Undo
- * (which withdraws the queued op, or tells dispatch to ignore it if it already went out).
+ * (which withdraws the queued op, or tells dispatch to ignore it if it already went out). Tapping an
+ * active tile again withdraws its report the same way.
  */
 export function DispatchPanel({
   assignment: a,
@@ -36,6 +38,9 @@ export function DispatchPanel({
   const { colors } = useTheme();
   const { sendReport, cancelReport } = useAssignments();
   const sheet = useSheet();
+  const toast = useToast();
+  /** The report whose Undo sheet is open, so withdrawing it from the tile can close that sheet. */
+  const sheetReportId = useRef<string | null>(null);
   const offset = parseWallClock(a.start.time).offsetMinutes;
 
   const activeReport = (code: ReportCode) => findActiveReport(a.reports, code, now);
@@ -44,7 +49,11 @@ export function DispatchPanel({
   const send = (code: ReportCode) => {
     const reportId = sendReport(a.id, code);
     if (!reportId) return;
-    const close = () => sheet.close(REPORT_SHEET_ID);
+    sheetReportId.current = reportId;
+    const close = () => {
+      if (sheetReportId.current === reportId) sheetReportId.current = null;
+      sheet.close(REPORT_SHEET_ID);
+    };
     // One report sheet at a time: a newer report replaces the open one (keyed, so it starts fresh).
     sheet.open({
       id: REPORT_SHEET_ID,
@@ -60,6 +69,18 @@ export function DispatchPanel({
         />
       ),
     });
+  };
+
+  const withdraw = (code: ReportCode) => {
+    const report = activeReport(code);
+    if (!report) return;
+    cancelReport(a.id, report.id);
+    // Its Undo sheet would otherwise offer to cancel a report that's already gone.
+    if (sheetReportId.current === report.id) {
+      sheetReportId.current = null;
+      sheet.close(REPORT_SHEET_ID);
+    }
+    toast({ text: `${REPORT_TITLE[code]} · report withdrawn` });
   };
 
   const reportBreakdown = () => {
@@ -84,6 +105,7 @@ export function DispatchPanel({
             animate={animate && !disabled}
             disabled={disabled}
             onSend={() => send(code)}
+            onCancel={() => withdraw(code)}
           />
         ))}
       </View>
