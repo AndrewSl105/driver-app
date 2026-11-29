@@ -10,12 +10,13 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { formatPhone } from '../domain/phone';
+import { formatPhone, telUrl } from '../domain/phone';
 import { fonts, radius, space, useTheme } from './theme';
 
 /** Opens the phone app on dispatch's number (the call row and the voice command "call dispatch"). */
 export function dialDispatch(phone: string) {
-  Linking.openURL(`tel:${phone}`).catch(() => {});
+  const url = telUrl(phone);
+  if (url) Linking.openURL(url).catch(() => {});
 }
 
 /**

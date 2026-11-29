@@ -10,8 +10,10 @@
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
     "expo-haptics": "~58.0.8",
+    "expo-keep-awake": "~58.0.4",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.33",
+    "expo-secure-store": "~58.0.3",
     "expo-speech": "~58.0.4",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
@@ -44,7 +46,7 @@
     "server:flaky": "MOCK_DELAY_MS=800 MOCK_FAIL_RATE=0.4 node server/index.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "rm -rf .test-build && tsc -p tsconfig.test.json && node --test '.test-build/tests/*.test.js' 'server/*.test.mjs'",
-    "check": "npm run typecheck && npm test",
+    "check": "npm run typecheck && npm run lint && npm test",
     "lint": "expo lint"
   },
   "private": true

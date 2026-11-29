@@ -1,39 +1,30 @@
 import type { Assignment, AssignmentStatus, ReportCode, Session } from '../domain/types';
+import { isAssignment, isSession, parseAssignmentList } from '../domain/guards';
 import { API_URL, REQUEST_TIMEOUT_MS } from './config';
+import { debugGate } from './debugSwitches';
 import { HttpError, NetworkError, type HttpErrorBody } from './errors';
 
 export { HttpError, NetworkError } from './errors';
 
-/**
- * Debug switch: when on, every request fails like a dead connection, so the offline queue can be
- * shown without touching the phone's network settings. Debug endpoints bypass it, the same way the
- * mock server's MOCK_FAIL_RATE does, so dispatch can still "change" a job while the driver is offline.
- */
-let simulateOffline = false;
-export const setSimulateOffline = (on: boolean) => {
-  simulateOffline = on;
-};
-export const isSimulatingOffline = () => simulateOffline;
+/** An error reply is server data too: keep only what the app reads, in the shape it expects. */
+function errorBody(data: unknown): HttpErrorBody {
+  if (typeof data !== 'object' || data === null) return {};
+  const d = data as Record<string, unknown>;
+  return {
+    ...(typeof d.error === 'string' ? { error: d.error } : {}),
+    ...(typeof d.message === 'string' ? { message: d.message } : {}),
+    ...(isAssignment(d.assignment) ? { assignment: d.assignment } : {}),
+    ...(typeof d.retryAfterSec === 'number' && Number.isFinite(d.retryAfterSec) ? { retryAfterSec: d.retryAfterSec } : {}),
+  };
+}
 
-/**
- * Debug switch: hold the NEXT request this long before it goes out. Outside the request timeout, so
- * a slow first load shows the skeleton and "Taking longer than usual…" instead of timing out.
- */
-let slowNextMs = 0;
-export const slowDownNextRequest = (ms: number) => {
-  slowNextMs = ms;
-};
-
-async function request<T>(
+/** One request to the API. Exported for data/debugApi; screens and state go through `api`. */
+export async function request<T>(
   path: string,
   init: { method?: string; body?: unknown; token?: string; bypassOffline?: boolean } = {},
 ): Promise<T> {
-  if (simulateOffline && !init.bypassOffline) throw new NetworkError('simulated offline');
-  if (slowNextMs > 0 && !init.bypassOffline) {
-    const ms = slowNextMs;
-    slowNextMs = 0;
-    await new Promise((r) => setTimeout(r, ms));
-  }
+  // Demo switches (simulated offline, a slow first load). A no-op unless the debug tools set one.
+  if (!init.bypassOffline) await debugGate();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res: Response;
@@ -62,73 +53,55 @@ async function request<T>(
     // classify(); a "successful" reply we can't read counts as a server problem.
     throw new HttpError(res.ok ? 502 : res.status, { error: 'unreadable_response' });
   }
-  if (!res.ok) throw new HttpError(res.status, (data ?? {}) as HttpErrorBody);
+  if (!res.ok) throw new HttpError(res.status, errorBody(data));
   return data as T;
 }
 
+/** A 2xx reply with the wrong shape is a server problem (502), handled like any other: kept and retried. */
+const malformed = () => new HttpError(502, { error: 'malformed_response' });
+
+/** Every job update answers with the job as the server now has it. */
+async function jobUpdate(token: string, id: string, action: string, body: unknown): Promise<{ assignment: Assignment }> {
+  const data = await request<{ assignment?: unknown }>(`/assignments/${encodeURIComponent(id)}/${action}`, {
+    method: 'POST',
+    body,
+    token,
+  });
+  if (!isAssignment(data.assignment)) throw malformed();
+  return { assignment: data.assignment };
+}
+
 export const api = {
-  login: (identifier: string, password: string) =>
-    request<Session>('/auth/login', { method: 'POST', body: { identifier, password } }),
+  login: async (identifier: string, password: string): Promise<Session> => {
+    const data = await request<unknown>('/auth/login', { method: 'POST', body: { identifier, password } });
+    if (!isSession(data)) throw malformed();
+    // Only the fields the app uses are kept (and later saved): nothing else the server may add.
+    return { token: data.token, driver: { id: data.driver.id, name: data.driver.name }, dispatch: { name: data.dispatch.name, phone: data.dispatch.phone } };
+  },
 
-  listAssignments: (token: string) =>
-    request<{ assignments: Assignment[]; serverTime: string }>('/assignments', { token }),
+  /** Ends the session on the server. Best effort: the caller signs out locally whatever happens. */
+  logout: (token: string) => request<{ ok: true }>('/auth/logout', { method: 'POST', token, bypassOffline: true }),
 
-  updateStatus: (
-    token: string,
-    id: string,
-    body: { from: AssignmentStatus; to: AssignmentStatus; at: string; boarded?: number },
-  ) =>
-    request<{ assignment: Assignment }>(`/assignments/${encodeURIComponent(id)}/status`, { method: 'POST', body, token }),
+  listAssignments: async (token: string): Promise<{ assignments: Assignment[] }> => {
+    const data = await request<{ assignments?: unknown }>('/assignments', { token });
+    try {
+      return { assignments: parseAssignmentList(data.assignments) };
+    } catch {
+      throw malformed();
+    }
+  },
 
-  acknowledge: (token: string, id: string, version: number) =>
-    request<{ assignment: Assignment }>(`/assignments/${encodeURIComponent(id)}/ack`, {
-      method: 'POST',
-      body: { version },
-      token,
-    }),
+  updateStatus: (token: string, id: string, body: { from: AssignmentStatus; to: AssignmentStatus; at: string; boarded?: number }) =>
+    jobUpdate(token, id, 'status', body),
 
-  checkInStop: (token: string, id: string, index: number, at: string) =>
-    request<{ assignment: Assignment }>(`/assignments/${encodeURIComponent(id)}/stops`, {
-      method: 'POST',
-      body: { index, at },
-      token,
-    }),
+  acknowledge: (token: string, id: string, version: number) => jobUpdate(token, id, 'ack', { version }),
 
-  undoStop: (token: string, id: string, index: number, at: string) =>
-    request<{ assignment: Assignment }>(`/assignments/${encodeURIComponent(id)}/stops/undo`, {
-      method: 'POST',
-      body: { index, at },
-      token,
-    }),
+  checkInStop: (token: string, id: string, index: number, at: string) => jobUpdate(token, id, 'stops', { index, at }),
 
-  cancelReport: (token: string, id: string, reportId: string, at: string) =>
-    request<{ assignment: Assignment }>(`/assignments/${encodeURIComponent(id)}/reports/cancel`, {
-      method: 'POST',
-      body: { reportId, at },
-      token,
-    }),
+  undoStop: (token: string, id: string, index: number, at: string) => jobUpdate(token, id, 'stops/undo', { index, at }),
+
+  cancelReport: (token: string, id: string, reportId: string, at: string) => jobUpdate(token, id, 'reports/cancel', { reportId, at }),
 
   /** `reportId` makes the call idempotent: a retry of a report that already landed is not duplicated. */
-  report: (token: string, id: string, body: { reportId: string; code: ReportCode; at: string }) =>
-    request<{ assignment: Assignment }>(`/assignments/${encodeURIComponent(id)}/reports`, {
-      method: 'POST',
-      body,
-      token,
-    }),
-
-  debugDispatcherChange: (token: string) =>
-    request<{ assignment: Assignment }>('/debug/dispatcher-change', { method: 'POST', token, bypassOffline: true }),
-
-  debugReset: () => request<{ ok: true }>('/debug/reset', { method: 'POST', bypassOffline: true }),
-
-  /** Make the mock server fail the next `times` requests the given way (see server/index.mjs). */
-  debugFail: (token: string, kind: DebugFailKind, times?: number) =>
-    request<{ ok: true }>('/debug/fail', { method: 'POST', body: { kind, times }, token, bypassOffline: true }),
-
-  /** Reshape this driver's mock schedule; "Reset mock data" brings it back. */
-  debugScenario: (token: string, name: DebugScenario) =>
-    request<{ ok: true }>('/debug/scenario', { method: 'POST', body: { name }, token, bypassOffline: true }),
+  report: (token: string, id: string, body: { reportId: string; code: ReportCode; at: string }) => jobUpdate(token, id, 'reports', body),
 };
-
-export type DebugFailKind = '500' | '401' | '409' | '404' | '429' | 'off' | 'clear';
-export type DebugScenario = 'empty' | 'no-today' | 'all-done';

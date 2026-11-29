@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, setSimulateOffline } from '../data/api';
+import { api } from '../data/api';
+import { setSimulateOffline } from '../data/debugSwitches';
 import { classify, HttpError, retryAfterSec, toastLine, userMessage } from '../data/errors';
 import { storage, type AccountPrefs } from '../data/storage';
 import type { Session } from '../domain/types';
@@ -140,7 +141,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     setSimulateOffline(false); // otherwise the debug switch would make logging back in impossible
-    await storage.clearSession();
+    // End the session on the server too, so a copied token stops working. Best effort and not awaited:
+    // signing out must work offline.
+    const token = sessionRef.current?.token;
+    if (token) api.logout(token).catch(() => {});
+    // If the delete fails the driver is still signed out here; the next start retries nothing, so say so in the log.
+    await storage.clearSession().catch((err) => console.warn('[auth] could not remove the saved session', err));
     setLocked(false);
     setSessionExpired(false);
     setRenewTried(false);

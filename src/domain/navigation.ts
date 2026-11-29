@@ -14,7 +14,9 @@ export const MAPS_APP_LABEL: Record<MapsApp, string> = {
  * Coordinates win over the address text, which is often ambiguous ("Gate 2").
  */
 export function directionsUrl(app: MapsApp, place: string, location?: GeoPoint): string {
-  const ll = location ? `${location.lat},${location.lng}` : null;
+  // Coordinates come from the server: only real numbers in range go into the link.
+  const valid = !!location && Number.isFinite(location.lat) && Number.isFinite(location.lng) && Math.abs(location.lat) <= 90 && Math.abs(location.lng) <= 180;
+  const ll = valid ? `${location.lat},${location.lng}` : null;
   const q = encodeURIComponent(place);
   switch (app) {
     case 'google':

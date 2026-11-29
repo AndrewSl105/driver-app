@@ -43,3 +43,6 @@ yarn-error.*
 # mock server runtime state
 server/data/
 .test-build/
+
+# IDE
+.idea/

@@ -11,7 +11,8 @@ import {
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
-import { api, isSimulatingOffline, setSimulateOffline } from '../data/api';
+import { api } from '../data/api';
+import { isSimulatingOffline, setSimulateOffline } from '../data/debugSwitches';
 import { SYNC_INTERVAL_MS } from '../data/config';
 import { backoffMs, classify } from '../data/errors';
 import { storage } from '../data/storage';
@@ -49,8 +50,13 @@ interface AssignmentsValue extends AssignmentsState {
 
 const AssignmentsContext = createContext<AssignmentsValue | null>(null);
 
+/**
+ * Also the idempotency key the server dedupes on. Time + counter orders ops from this launch; the
+ * random part keeps two phones (or two launches in the same millisecond) from producing the same id,
+ * which the server would read as a retry and silently drop.
+ */
 let opCounter = 0;
-const newOpId = () => `op-${Date.now().toString(36)}-${(opCounter++).toString(36)}`;
+const newOpId = () => `op-${Date.now().toString(36)}-${(opCounter++).toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 interface Props {
   session: Session;

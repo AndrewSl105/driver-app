@@ -35,6 +35,7 @@ import { useSheet } from '../../ui/SheetHost';
 import { SlideToConfirm } from '../../ui/SlideToConfirm';
 import { RouteCard } from '../../ui/RouteCard';
 import { DispatchNote } from '../../ui/DispatchNote';
+import { useTripKeepAwake } from '../../ui/useTripKeepAwake';
 import { VehicleCard } from '../../ui/VehicleCard';
 import { ErrorScreen, RouteErrorBoundary, SectionEmpty, SkeletonList } from '../../ui/states';
 import { fonts, space, useTheme } from '../../ui/theme';
@@ -50,6 +51,8 @@ export default function AssignmentDetailsScreen() {
   const { id, voice } = useLocalSearchParams<{ id: string; voice?: string }>();
   const router = useRouter();
   const assignment = useAssignment(id);
+  // Screen stays on while this job is under way (and this screen is focused, the setting on).
+  const awake = useTripKeepAwake('job', assignment?.status ?? null);
   const { assignments, hydrated, outbox, removed, advanceStatus, checkInStop, undoCheckIn, sendReport, cancelReport } = useAssignments();
   const focused = useIsFocused();
   // Completed from this screen: keep the trip layout with the success state instead of switching away.
@@ -254,7 +257,7 @@ export default function AssignmentDetailsScreen() {
     const passedCount = a.itinerary.filter((st) => st.passedAt).length;
     return (
       <View style={{ flex: 1, backgroundColor: colors.headerBg }} {...voiceA11y}>
-        <JobHeader title={a.client} />
+        <JobHeader title={a.client} awake={awake} />
         <View style={[panelStyle(colors.bg), styles.panel]}>
           {/* Bottom space: the voice bar's height + 16 (or room for the report popup without it). */}
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: canVoice ? barSpace : insets.bottom + 112 }]}>
@@ -332,7 +335,7 @@ export default function AssignmentDetailsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.headerBg }} {...voiceA11y}>
-      <JobHeader title={a.client} />
+      <JobHeader title={a.client} awake={awake} />
       <View style={[panelStyle(colors.bg), styles.panel]}>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: canVoice ? barSpace : insets.bottom + 48 }]}>
           {statusCard}

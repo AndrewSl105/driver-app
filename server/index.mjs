@@ -170,12 +170,22 @@ const json = (res, status, body) => {
   res.end(body === undefined ? '' : JSON.stringify(body));
 };
 
+/** No request here is bigger than a few hundred bytes; refuse anything that tries to fill memory. */
+const MAX_BODY_BYTES = 64 * 1024;
+
+class BodyTooLarge extends Error {}
+
 async function readBody(req) {
   let raw = '';
-  for await (const chunk of req) raw += chunk;
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > MAX_BODY_BYTES) throw new BodyTooLarge();
+  }
   if (!raw) return {};
   try {
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    // Routes destructure the body: anything but a plain object (null, a number, an array) counts as empty.
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : {};
   } catch {
     return {};
   }
@@ -185,7 +195,8 @@ const normalizePhone = (v) => v.replace(/[\s()-]/g, '');
 
 function authDriver(db, req) {
   const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
-  return token ? db.sessions[token] : undefined;
+  // Own keys only: "Bearer constructor" must not resolve to something inherited from Object.prototype.
+  return token && Object.hasOwn(db.sessions, token) ? db.sessions[token] : undefined;
 }
 
 const publicAssignment = (a) => a; // hook for hiding server-only fields later
@@ -279,7 +290,7 @@ async function handle(req, res) {
     const user = db.users.find(
       (u) => u.email.toLowerCase() === id || normalizePhone(u.phone) === normalizePhone(id),
     );
-    if (!user || user.password !== password) {
+    if (!user || typeof password !== 'string' || user.password !== password) {
       const next = { count: attempts.until ? 1 : attempts.count + 1, until: 0 };
       if (next.count >= MAX_LOGIN_FAILURES) next.until = Date.now() + LOGIN_LOCK_MS;
       loginAttempts.set(key, next);
@@ -323,6 +334,13 @@ async function handle(req, res) {
   // Everything below needs a session.
   const driverId = authDriver(db, req);
   if (!driverId) return json(res, 401, { error: 'unauthorized' });
+
+  if (method === 'POST' && path === '/auth/logout') {
+    const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+    delete db.sessions[token];
+    saveDb(db);
+    return json(res, 200, { ok: true });
+  }
 
   if (method === 'GET' && path === '/assignments') {
     const list = db.assignments.filter((a) => a.driverId === driverId).map(publicAssignment);
@@ -435,7 +453,8 @@ createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return json(res, 204);
 
   await new Promise((r) => setTimeout(r, DELAY_MS));
-  const isDebug = req.url?.startsWith('/debug') || req.url?.startsWith('/health');
+  // Sign-out is exempt like the debug routes, so it never uses up a failure meant for the demo.
+  const isDebug = req.url?.startsWith('/debug') || req.url?.startsWith('/health') || req.url?.startsWith('/auth/logout');
   if (!isDebug && (Math.random() < FAIL_RATE || takeFailure('off'))) {
     req.socket.destroy(); // looks like a dropped connection to the client
     return;
@@ -456,8 +475,13 @@ createServer(async (req, res) => {
   try {
     await handle(req, res);
   } catch (err) {
-    console.error(err);
-    json(res, 500, { error: 'server_error' });
+    if (err instanceof BodyTooLarge) {
+      json(res, 413, { error: 'payload_too_large' });
+      req.destroy();
+    } else {
+      console.error(err);
+      json(res, 500, { error: 'server_error' });
+    }
   }
   console.log(`${req.method} ${req.url} -> ${res.statusCode}`);
 }).listen(PORT, '0.0.0.0', () => {

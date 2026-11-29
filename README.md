@@ -47,6 +47,7 @@ phone with Expo Go → the Metro host's LAN IP). Override with `EXPO_PUBLIC_API_
 - **Need help?**: three one-tap reports (*Running late*, *Stuck in traffic*, *Passenger issue*) as centred tiles with animated icons, a full-width **slide to report breakdown**, and a quiet **Call dispatch** row with the number formatted. Every report goes out at once through the offline queue and raises a popup that follows delivery (Sending… / Waiting for signal → Delivered · 15:41 → Seen by dispatch ✓, the last one mocked) with a 5 s **Undo** that withdraws the queued op or tells dispatch to ignore it. A sent report turns its tile yellow (dispatch knows, the problem is still open) until its 2-minute cooldown ends; tapping it again only shakes it. After a breakdown, Call dispatch turns yellow and rings until the report is undone.
 - **Offline**: a red *No signal* shade drops under the status bar after **two** failed syncs in a row (or at once when the driver does something while offline), with the queued count. When the queue has gone out it turns green ("Back online · 3 updates sent") and retracts. With the debug switch on, the shade therefore appears after the second sync attempt (up to ~15 s), or immediately on the next tap. The debug panel has a **Simulate offline** switch that makes every request fail as if there were no signal. Debug endpoints bypass it, so dispatch can still change a job while the driver is "offline".
 - **Head count**: **Start trip** opens a counter that defaults to the expected number (one tap in the common case), with large ± buttons. The job then shows "40 of 42 boarded · 2 missing".
+- **Screen stays on during an active trip** (On the way, Arrived, In progress) on the job screen and on the list while its hero job is under way; can be turned off with **Keep screen on during trips** in settings. A small sun in the job header shows when it's on.
 
 ## Data model changes (vs. the brief)
 
@@ -120,11 +121,11 @@ requirement, and the motion/haptics set listed under *Design & motion*. The mock
 
 **Biometrics are simulated, behind `BiometricService`.** This is a demo that has to run the same in
 Expo Go, on iOS, Android and the web, and be screen-recordable on demand. So there is no
-`expo-local-authentication`, no `expo-secure-store` and no device biometric API. `src/auth/biometrics.ts`
+`expo-local-authentication` and no device biometric API. `src/auth/biometrics.ts`
 defines `BiometricService` (`isAvailable`, `label`, `authenticate()`), and the only implementation is
 a mock whose `authenticate()` opens `FaceIdModal`: an in-app HUD that imitates the system prompt
 (labelled "Simulated"), "scans" for 1.2 s and reports whatever the debug tools set as the next result.
-The mock session stays in AsyncStorage as before; per driver, `driver-app/v1/<driverId>/account`
+The session is not behind the simulated unlock (see *Security*); per driver, `driver-app/v1/<driverId>/account`
 stores `biometricOffered`, `biometricEnabled` and the last identifier. The flow (password → offer →
 signed in → welcome → scanning → …, two misses = lockout) is the pure, unit-tested `nextLoginStep()`
 in `src/auth/loginFlow.ts`. Swapping in the real thing changes only `biometrics.ts`.
@@ -166,6 +167,41 @@ they are also read aloud with `expo-speech`.
 **Demo controls** (debug block in the list footer): **Next Face ID: Success / Fail**, and **Lock app
 (simulate relaunch)**, which returns to Welcome back without killing the app. **Voice demo phrases**
 opens the job that's under way with the mic on and "says" the chosen phrase there.
+
+## Security
+
+What the app does, and what a production build would still need. The mock server is a development
+tool, not a hardened backend.
+
+**Done in the app**
+- **The session token is in the keychain / keystore** (`expo-secure-store`, `WHEN_UNLOCKED_THIS_DEVICE_ONLY`),
+  not in AsyncStorage. An install that still has it in AsyncStorage is moved over on the next start.
+  Android cloud backup is off (`android.allowBackup: false`). Web has no secure store, so there the
+  session stays in localStorage: fine for the demo, a production web build should use an httpOnly cookie.
+- **Nothing from the server or the disk is trusted by type alone** (`src/domain/guards.ts`, tested).
+  A reply with the wrong shape is treated as a server error (kept and retried), never applied. A damaged
+  saved file can't crash the start: unreadable jobs are dropped until the next sync, readable queued
+  updates are kept.
+- **Sign-out ends the session on the server** (`POST /auth/logout`, best effort so it works offline)
+  and removes the token from the device.
+- **Links built from server data are checked**: `tel:` only for a plainly written number (no `*`, `#`,
+  `,`, `;`), map links only with finite, in-range coordinates; everything else is URL-encoded.
+- **Per-driver storage**: one driver's queued updates can never be sent under another account.
+- Routes are guarded by `Stack.Protected`, so a `driverapp://assignment/…` deep link can't open a job
+  while signed out or locked. The password is never stored; only the last identifier is.
+
+**Before production**
+- `EXPO_PUBLIC_DEBUG_TOOLS` defaults to **on** and the login screen shows the demo account, because
+  this is a demo. A release build must set it to `false` (better: default it to `__DEV__`) and drop the demo hint.
+- The API is plain `http` to a LAN host. Production needs `https` only (`EXPO_PUBLIC_API_URL`), and
+  ideally certificate pinning for a fleet app.
+- Tokens never expire and there is no refresh; a 401 asks for the password again.
+- The cached schedule (client names, places, notes) stays in AsyncStorage per driver after sign-out, so
+  queued updates survive. On shared phones, clear the cached list on sign-out and keep only the outbox.
+- Face ID is simulated: "locked" is a screen, not a cryptographic gate.
+- Mock server: plain-text passwords in `seed.json`, open CORS, listens on all interfaces (so a phone on
+  the LAN can reach it), `/debug/reset` and `/debug/fail` need no token, and the sign-in lockout is per
+  identifier (anyone can lock a driver out). Run it on a trusted network only.
 
 ## Design & motion
 
@@ -226,6 +262,8 @@ what this task is graded on, and these are the Expo-recommended way to do them (
 | `expo-splash-screen` | Keeps the splash up until fonts and theme are loaded (no fallback-font or wrong-theme flash). |
 | `@expo/vector-icons` | The phone, wrench, map-marker and other glyphs (Expo's own icon set; installed explicitly so imports resolve). |
 | `react-native-svg` | Draws the hero's route border, checkpoints and bus (SVG is the only way to stroke a partial rounded-rect path). |
+| `expo-keep-awake` | Keeps the screen on while a trip is under way (dashboard mount, readable at a glance), behind the "Keep screen on during trips" setting (on by default). In Expo Go; on web it uses the Screen Wake Lock API and silently does nothing where that's missing. |
+| `expo-secure-store` | Holds the session token in the keychain / keystore instead of AsyncStorage (see *Security*). In Expo Go. |
 | `expo-speech` | Optional spoken replies to voice commands, behind the "Speak voice replies" setting (off by default). In Expo Go, no permission needed. |
 | `expo-system-ui` | Needed on Android for `userInterfaceStyle: automatic` (Auto theme follows the system) and sets the root background per theme. |
 
@@ -297,9 +335,9 @@ server/
   seed.json        sample data, extended from the brief
 src/
   app/             screens (Expo Router): login, index (list), assignment/[id]
-  domain/          pure TS: types, status machine, schedule/time, itinerary, navigation, reports, login validation
+  domain/          pure TS: types, guards (runtime checks for server replies and saved data), status machine, schedule/time, itinerary, navigation, reports, login validation
   state/           AuthContext, AssignmentsContext (sync engine), assignmentsReducer + flushOutbox (pure)
-  data/            api client, errors (one error model: classify + userMessage + backoff), storage, config
+  data/            api client, debugApi + debugSwitches (demo only: the /debug routes, simulated offline), errors (one error model: classify + userMessage + backoff), storage, config
   auth/            biometrics (simulated Face ID seam), loginFlow (pure)
   voice/           recognizer (simulated STT seam), parseCommand + voicePlan (pure, tested)
   ui/              theme + tokens, components, SheetHost (sheets, toasts, popups), SlideToConfirm,
@@ -307,7 +345,7 @@ src/
                    NowCard, StopsList, DispatchPanel (ReportTile, BreakdownSlide, CallRow, ReportPopup), icons/,
                    ChangeAlert, BoardingDialog, DiffHighlight, OfflineShade, ItineraryTimeline, DispatchPanel, haptics,
                    SessionExpiredSheet, states/ (EmptyState, ErrorScreen, SectionEmpty, SkeletonList, InlineBanner,
-                   AppErrorBoundary)
+                   AppErrorBoundary), settings/ (the settings rows and sheet), login/ (LoginShell, PasswordForm, WelcomeBack), debug/ (DebugPanel: all demo tools)
 tests/             unit tests for domain, reducer, outbox flush and the error model
 ```
 
@@ -316,6 +354,7 @@ tests/             unit tests for domain, reducer, outbox flush and the error mo
 | Method | Path | Notes |
 | --- | --- | --- |
 | POST | `/auth/login` | `{ identifier, password }` → `{ token, driver, dispatch }` |
+| POST | `/auth/logout` | ends the token's session |
 | GET | `/assignments` | jobs for the token's driver |
 | POST | `/assignments/:id/status` | `{ from, to, at, boarded? }`, idempotent, 409 on an invalid transition or an unacknowledged change |
 | POST | `/assignments/:id/ack` | `{ version }` |
@@ -431,7 +470,8 @@ Other kinds: `{"kind":"429"}` (rate limit, shown like a server problem outside s
 4. Real biometrics: replace the mock in `src/auth/biometrics.ts` with `expo-local-authentication`
    (`hasHardwareAsync` + `isEnrolledAsync` → `isAvailable`, `authenticateAsync` → `authenticate`,
    mapping its errors to `not_recognised` / `cancelled` / `lockout`). That one file is the whole swap.
-   For production I'd also keep the session token in `expo-secure-store` behind the same unlock.
+   The session token is already in `expo-secure-store`; with real biometrics I'd put it behind the
+   same unlock (`requireAuthentication`).
 5. Real voice input: swap `src/voice/recognizer.ts` for on-device speech-to-text in a development
    build (the parser and planner stay as they are). Then add a wake word ("Hey Rukh"), so the
    driver never has to touch the phone at all.

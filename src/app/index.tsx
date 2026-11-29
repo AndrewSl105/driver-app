@@ -1,19 +1,17 @@
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, SectionList, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, RefreshControl, SectionList, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
-import { biometrics, faceIdPrompt, type ScanOutcome } from '../auth/biometrics';
-import { api, slowDownNextRequest, type DebugFailKind, type DebugScenario } from '../data/api';
 import { DEBUG_TOOLS } from '../data/config';
 import { userMessage } from '../data/errors';
+import { initials } from '../domain/names';
 import { formatPhone } from '../domain/phone';
 import { dateKeyAt, findCurrentJob, formatDate, groupByDay, parseWallClock } from '../domain/schedule';
 import { actionCopy, callDispatchLabel, daySummary, daySummaryLine, emptyCopy, retryCountdown } from '../domain/stateCopy';
 import { shouldShowOfflineShade } from '../state/assignmentsReducer';
 import { dialDispatch } from '../ui/CallRow';
-import { simulateMapsFailure } from '../ui/NavigateButton';
 import {
   EmptyState,
   ErrorScreen,
@@ -29,18 +27,16 @@ import { useAssignments } from '../state/AssignmentsContext';
 import { useAuth } from '../state/AuthContext';
 import { CompactCard } from '../ui/CompactCard';
 import { CompletedFold } from '../ui/CompletedFold';
-import { useFaceIdPrompt } from '../ui/FaceIdModal';
-import { PhraseChip } from '../ui/VoiceSheet';
-import { useSpeakReplies, voiceReplies } from '../ui/voiceReplies';
-import { DEMO_PHRASES, demoQueue } from '../voice/recognizer';
-import { voiceAvailable } from '../voice/voicePlan';
 import { completedFold, useCompletedFold, useLingeringIds } from '../ui/handoverStore';
 import { Button, Entrance, panelStyle, Txt, useNow } from '../ui/components';
 import { ConnectionPill } from '../ui/ConnectionPill';
+import { DebugPanel } from '../ui/debug/DebugPanel';
 import { HeroCard } from '../ui/HeroCard';
+import { useTripKeepAwake } from '../ui/useTripKeepAwake';
 import { OfflineShade } from '../ui/OfflineShade';
-import { useSheet, useToast } from '../ui/SheetHost';
-import { easing, fonts, functional, handover, motion, radius, space, useTheme, type ThemePreference } from '../ui/theme';
+import { SettingsRows, SettingsSheet } from '../ui/settings/Settings';
+import { useSheet } from '../ui/SheetHost';
+import { easing, fonts, functional, handover, motion, space, useTheme } from '../ui/theme';
 
 export { RouteErrorBoundary as ErrorBoundary };
 
@@ -107,6 +103,8 @@ export default function AssignmentsScreen() {
     const handingOver = assignments.find((a) => a.status === 'completed' && completedFold.phase(a.id));
     return (handingOver ?? findCurrentJob(assignments))?.id ?? null;
   }, [assignments, foldVersion]);
+  // The hero job under way keeps the screen on here too (a completed hero, handing over, never does).
+  useTripKeepAwake('list', assignments.find((a) => a.id === heroId)?.status ?? null);
 
   const sections = useMemo(() => {
     void foldVersion;
@@ -331,14 +329,6 @@ function Handover({ id, folding, children }: { id: string; folding: boolean; chi
 const COMPACT_OVERLAP = 24;
 const SETTINGS_SHEET = 'settings';
 
-/** "Test Driver" → "TD". */
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  const last = parts.length > 1 ? parts[parts.length - 1][0] : '';
-  return (parts[0][0] + last).toUpperCase();
-}
-
 /**
  * One compact row (an iOS large title, collapsed): the screen label on the left, the connection
  * pill and the driver's avatar on the right. 96 px plus the safe area, including the panel overlap.
@@ -393,135 +383,7 @@ function CompactHeader({ title, driverName }: { title: string; driverName: strin
   );
 }
 
-/** The avatar's sheet: who is signed in, theme, Face ID unlock, voice replies, log out. */
-function SettingsSheet({ driverName, onLogout }: { driverName: string; onLogout: () => void }) {
-  const { colors, preference, setPreference } = useTheme();
-  return (
-    <View style={styles.sheet}>
-      {driverName ? (
-        <Txt variant="title" accessibilityRole="header">
-          {driverName}
-        </Txt>
-      ) : null}
-      <View style={styles.themeRow}>
-        <Txt variant="label" color={colors.inkMuted}>
-          Theme
-        </Txt>
-        <Segmented options={THEME_OPTIONS} value={preference} onChange={setPreference} label="Theme" />
-      </View>
-      <FaceIdSetting />
-      <SpeakRepliesSetting />
-      <Button label="Log out" variant="secondary" onPress={onLogout} />
-    </View>
-  );
-}
-
-// ---------------------------------------------------------------- card
-
-const FACE_ID_OPTIONS: { value: ScanOutcome; label: string }[] = [
-  { value: 'success', label: 'Success' },
-  { value: 'fail', label: 'Fail' },
-];
-
-/** Two or three options in a row; the selected one sits on a raised surface. */
-function Segmented<T extends string>({
-  options,
-  value,
-  onChange,
-  label,
-}: {
-  options: { value: T; label: string }[];
-  value: T;
-  onChange: (v: T) => void;
-  label: string;
-}) {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.segment, { backgroundColor: colors.surface2 }]} accessibilityRole="radiogroup" accessibilityLabel={label}>
-      {options.map((o) => {
-        const on = value === o.value;
-        return (
-          <Pressable
-            key={o.value}
-            onPress={() => onChange(o.value)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: on }}
-            style={[
-              styles.segmentItem,
-              on && {
-                backgroundColor: colors.surface,
-                boxShadow: '0px 1px 3px rgba(0,0,0,0.15)',
-              },
-            ]}
-          >
-            <Txt style={{ fontFamily: fonts[700] }}>{o.label}</Txt>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-/** Settings: simulated Face ID unlock. Turning it on runs one (simulated) scan first. */
-function FaceIdSetting() {
-  const { colors } = useTheme();
-  const { account, setBiometricEnabled } = useAuth();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const on = !!account?.biometricEnabled;
-  const change = async (next: boolean) => {
-    if (!next) {
-      await setBiometricEnabled(false);
-      toast({ text: 'Face ID unlock is off' });
-      return;
-    }
-    setBusy(true);
-    const r = await biometrics.authenticate();
-    setBusy(false);
-    if (r.success) {
-      await setBiometricEnabled(true);
-      toast({ text: 'Face ID unlock is on' });
-    }
-  };
-  return (
-    <View style={styles.switchRow}>
-      <Txt variant="bodyLg">Unlock with Face ID</Txt>
-      <Switch
-        value={on || busy}
-        onValueChange={change}
-        disabled={busy}
-        trackColor={{ true: colors.brand, false: colors.line }}
-        accessibilityLabel="Unlock with Face ID"
-        accessibilityHint="Simulated in this demo. Skips the password at the start of a shift"
-      />
-    </View>
-  );
-}
-
-/** Read voice replies aloud with expo-speech. Off by default; the reply is always shown as text. */
-function SpeakRepliesSetting() {
-  const { colors } = useTheme();
-  const on = useSpeakReplies();
-  return (
-    <View style={styles.switchRow}>
-      <Txt variant="bodyLg">Speak voice replies</Txt>
-      <Switch
-        value={on}
-        onValueChange={voiceReplies.set}
-        trackColor={{ true: colors.brand, false: colors.line }}
-        accessibilityLabel="Speak voice replies"
-        accessibilityHint="Reads the voice command replies aloud"
-      />
-    </View>
-  );
-}
-
-const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'day', label: 'Day' },
-  { value: 'night', label: 'Night' },
-];
-
+/** The foot of the list: the settings again (reachable without the avatar), the demo tools, log out. */
 function Footer({
   token,
   onRefresh,
@@ -535,217 +397,18 @@ function Footer({
   simulateOffline: boolean;
   onSimulateOffline: (on: boolean) => void;
 }) {
-  const { colors, preference, setPreference } = useTheme();
-  const { lock } = useAuth();
-  const { assignments, forgetCache } = useAssignments();
-  const router = useRouter();
-  const [crash, setCrash] = useState(false);
-  /** Opens the job that's under way with the mic on, and "says" the phrase there. */
-  const sayOnTrip = (phrase: string) => {
-    const job = assignments.find(voiceAvailable);
-    if (!job) {
-      setResult('Voice works on a trip that is under way. Start one first (slide “I’m on the way”).');
-      return;
-    }
-    demoQueue.set(phrase);
-    router.push(`/assignment/${job.id}?voice=1`);
-  };
-  const { nextOutcome: nextFaceId } = useFaceIdPrompt();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [result, setResult] = useState<string | null>(null);
-  // Collapsed by default: the debug tools are for demos, not part of the driver's settings.
-  const [debugOpen, setDebugOpen] = useState(false);
-
-  const run = async (name: string, fn: () => Promise<unknown>, ok: string) => {
-    setBusy(name);
-    setResult(null);
-    try {
-      await fn();
-      await onRefresh();
-      setResult(ok);
-    } catch {
-      setResult('Mock server not reachable. Is `npm run server` running?');
-    } finally {
-      setBusy(null);
-    }
-  };
-
   return (
     <View style={styles.footer}>
-      <View style={styles.themeRow}>
-        <Txt variant="label" color={colors.inkMuted}>
-          Theme
-        </Txt>
-        <Segmented options={THEME_OPTIONS} value={preference} onChange={setPreference} label="Theme" />
-      </View>
-      <FaceIdSetting />
-      <SpeakRepliesSetting />
-
+      <SettingsRows />
       {DEBUG_TOOLS && token ? (
-        <View style={[styles.debug, { borderColor: colors.line }]}>
-          <Pressable
-            onPress={() => setDebugOpen((o) => !o)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: debugOpen }}
-            accessibilityLabel={`Debug, simulate dispatch${simulateOffline ? ', offline simulation on' : ''}`}
-            hitSlop={8}
-            style={styles.debugHeader}
-          >
-            <Txt variant="label" color={colors.inkMuted} style={{ flex: 1 }}>
-              Debug · simulate dispatch
-              {!debugOpen && simulateOffline ? ' · offline on' : ''}
-            </Txt>
-            <Txt variant="label" color={colors.inkMuted} style={{ transform: [{ rotate: debugOpen ? '180deg' : '0deg' }] }}>
-              ▾
-            </Txt>
-          </Pressable>
-          {debugOpen ? (
-            <>
-              <Button
-                label="Dispatcher changes next job"
-                variant="outline"
-                loading={busy === 'change'}
-                onPress={() => run('change', () => api.debugDispatcherChange(token), 'Change sent. It pops up as soon as the app syncs.')}
-              />
-              <Button
-                label="Reset mock data"
-                variant="outline"
-                loading={busy === 'reset'}
-                onPress={() => run('reset', () => api.debugReset(), 'Server data reset to seed.')}
-              />
-              <Txt variant="label" color={colors.inkMuted} style={{ marginTop: space[2] }}>
-                Empty & error states
-              </Txt>
-              <View style={styles.chips}>
-                {DEBUG_SCENARIOS.map((d) => (
-                  <DebugChip
-                    key={d.label}
-                    label={d.label}
-                    busy={busy === d.label}
-                    onPress={() => run(d.label, () => api.debugScenario(token, d.name), d.done)}
-                  />
-                ))}
-                {DEBUG_FAILURES.map((d) => (
-                  <DebugChip
-                    key={d.label}
-                    label={d.label}
-                    busy={busy === d.label}
-                    onPress={() => run(d.label, () => api.debugFail(token, d.kind, d.times), d.done)}
-                  />
-                ))}
-                <DebugChip
-                  label="Reassign next job in 10 s (404)"
-                  onPress={() => {
-                    setResult('Open the next job now: dispatch reassigns it in 10 s.');
-                    setTimeout(() => {
-                      api
-                        .debugFail(token, '404')
-                        .then(onRefresh)
-                        .catch(() => {});
-                    }, 10_000);
-                  }}
-                />
-                <DebugChip
-                  label="First launch, offline"
-                  onPress={() => {
-                    forgetCache(); // the outbox is kept
-                    onSimulateOffline(true);
-                    setResult('Saved schedule forgotten and offline on. Turn “Simulate offline” off to recover.');
-                  }}
-                />
-                <DebugChip
-                  label="Slow first load"
-                  onPress={() => {
-                    forgetCache();
-                    slowDownNextRequest(12_000);
-                    onRefresh();
-                    setResult('The next request waits 12 s: skeleton, then “Taking longer than usual…”.');
-                  }}
-                />
-                <DebugChip
-                  label="Maps can’t open"
-                  onPress={() => {
-                    simulateMapsFailure(true);
-                    setResult('The next Navigate fails. Open a job and tap “Navigate to pickup”.');
-                  }}
-                />
-                <DebugChip label="Crash this screen" onPress={() => setCrash(true)} />
-              </View>
-              {crash ? <Crash /> : null}
-              <View style={styles.switchRow}>
-                <Txt variant="bodyLg">Simulate offline</Txt>
-                <Switch
-                  value={simulateOffline}
-                  onValueChange={onSimulateOffline}
-                  trackColor={{ true: colors.brand, false: colors.line }}
-                  accessibilityLabel="Simulate offline"
-                  accessibilityHint="Makes every request fail as if the phone had no signal"
-                />
-              </View>
-              <View style={styles.themeRow}>
-                <Txt variant="bodyLg">Next Face ID</Txt>
-                <Segmented options={FACE_ID_OPTIONS} value={nextFaceId} onChange={faceIdPrompt.setNextOutcome} label="Next Face ID result" />
-              </View>
-              <Button label="Lock app (simulate relaunch)" variant="outline" onPress={lock} />
-              <Txt variant="label" color={colors.inkMuted} style={{ marginTop: space[2] }}>
-                Voice demo phrases
-              </Txt>
-              <View style={styles.chips}>
-                {DEMO_PHRASES.map((p) => (
-                  <PhraseChip key={p} phrase={p} onPress={() => sayOnTrip(p)} />
-                ))}
-              </View>
-              {result ? (
-                <Txt variant="caption" color={colors.inkMuted}>
-                  {result}
-                </Txt>
-              ) : null}
-            </>
-          ) : null}
-        </View>
+        <DebugPanel token={token} onRefresh={onRefresh} simulateOffline={simulateOffline} onSimulateOffline={onSimulateOffline} />
       ) : null}
       <Button label="Log out" variant="secondary" onPress={onLogout} />
     </View>
   );
 }
 
-const DEBUG_SCENARIOS: { label: string; name: DebugScenario; done: string }[] = [
-  { label: 'No jobs at all', name: 'empty', done: 'All jobs removed. “Reset mock data” brings them back.' },
-  { label: 'Nothing today', name: 'no-today', done: 'Today’s jobs removed; later days stay.' },
-  { label: 'All done today', name: 'all-done', done: 'Today’s jobs marked completed, on time.' },
-];
-
-const DEBUG_FAILURES: { label: string; kind: DebugFailKind; times?: number; done: string }[] = [
-  { label: 'Server error ×3 (500)', kind: '500', times: 3, done: 'Next 3 requests fail with 500: banner, backoff 5 → 15 → 30 s.' },
-  { label: 'Session expires (401)', kind: '401', times: 1, done: 'Next request answers 401: sign in again.' },
-  { label: 'Next update rejected (409)', kind: '409', times: 1, done: 'Next job update is rejected: open a job and slide.' },
-  { label: 'Rate limit ×2 (429)', kind: '429', times: 2, done: 'Next 2 requests answer 429.' },
-  { label: 'Drop connection ×3', kind: 'off', times: 3, done: 'Next 3 requests drop the connection.' },
-  { label: 'Clear failures', kind: 'clear', done: 'Server failures and sign-in lockouts cleared.' },
-];
-
-function DebugChip({ label, onPress, busy }: { label: string; onPress: () => void; busy?: boolean }) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={busy}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [styles.debugChip, { backgroundColor: colors.surface, borderColor: colors.line }, (pressed || busy) && { opacity: 0.6 }]}
-    >
-      <Txt style={{ fontFamily: fonts[600], fontSize: 14 }}>{label}</Txt>
-    </Pressable>
-  );
-}
-
-/** Debug "Crash this screen": throws while rendering, so the screen's error boundary takes over. */
-function Crash(): ReactNode {
-  throw new Error('Debug: forced render error');
-}
-
 const styles = StyleSheet.create({
-  debugChip: { minHeight: 44, borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: space[3], justifyContent: 'center' },
   content: {
     padding: space[4],
     paddingTop: space[5],
@@ -777,11 +440,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   avatarText: { fontFamily: fonts[700], fontSize: 15, lineHeight: 18 },
-  sheet: {
-    gap: space[3],
-    paddingHorizontal: space[5],
-    paddingBottom: space[4],
-  },
   dayHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -792,39 +450,4 @@ const styles = StyleSheet.create({
   },
   listState: { minHeight: 520 },
   footer: { marginTop: 40, gap: space[3] },
-  themeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space[3],
-  },
-  segment: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
-  segmentItem: {
-    minHeight: 44,
-    minWidth: 64,
-    paddingHorizontal: space[3],
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  debugHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 44,
-    gap: space[2],
-  },
-  debug: {
-    gap: space[2],
-    padding: space[3],
-    borderRadius: radius.md,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-  },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2] },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 56,
-  },
 });

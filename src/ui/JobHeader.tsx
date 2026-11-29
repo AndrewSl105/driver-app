@@ -2,8 +2,9 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { OfflineShade } from './OfflineShade';
+import { useToast } from './SheetHost';
 import { fonts, useTheme } from './theme';
 
 /** How far the job screen's content panel overlaps this header. */
@@ -16,7 +17,7 @@ const PRESS_MS = 120;
  * The job screen header: a back button and the client name, nothing else. Status, passengers and
  * punctuality live in the Now card and the stops below, so the header doesn't repeat them.
  */
-export function JobHeader({ title }: { title: string }) {
+export function JobHeader({ title, awake }: { title: string; /** The screen is being kept on (useTripKeepAwake). */ awake?: boolean }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return (
@@ -27,6 +28,7 @@ export function JobHeader({ title }: { title: string }) {
         <Text style={[styles.title, { color: colors.onHeader }]} numberOfLines={2} accessibilityRole="header">
           {title}
         </Text>
+        {awake ? <AwakeHint /> : null}
       </View>
     </View>
   );
@@ -63,6 +65,30 @@ function BackButton() {
   );
 }
 
+/** A small sun at the header's right edge while the screen is kept on. Tap: what it means. No animation. */
+function AwakeHint() {
+  const toast = useToast();
+  return (
+    <Pressable
+      onPress={() => toast({ text: 'Screen stays on while this trip is underway · Turn off in Settings' })}
+      hitSlop={14}
+      accessibilityRole="button"
+      accessibilityLabel="Screen stays on during this trip"
+      style={styles.awake}
+    >
+      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+        <Circle cx={12} cy={12} r={4} stroke="#ffffff" strokeWidth={2.2} />
+        <Path
+          d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"
+          stroke="#ffffff"
+          strokeWidth={2.2}
+          strokeLinecap="round"
+        />
+      </Svg>
+    </Pressable>
+  );
+}
+
 /** 28 px chevron, drawn on a 28-unit grid so the 2.5 stroke stays 2.5 px. */
 function ChevronLeft() {
   return (
@@ -76,5 +102,6 @@ const styles = StyleSheet.create({
   // The 8 px sits on the row, not the container, so the offline shade drops in right under the status bar.
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingTop: 8, gap: 12, paddingLeft: 12, paddingRight: 20 },
   button: { width: BUTTON, height: BUTTON, borderRadius: BUTTON / 2, alignItems: 'center', justifyContent: 'center' },
+  awake: { opacity: 0.7, padding: 2 },
   title: { flex: 1, fontFamily: fonts[800], fontSize: 22, lineHeight: 26, letterSpacing: -0.3 },
 });

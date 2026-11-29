@@ -24,6 +24,20 @@ function groups(digits: string, sizes: number[]): string[] {
   return out;
 }
 
+/**
+ * The `tel:` link for a number that came from the server: digits and one leading "+".
+ * Anything that isn't a plainly written phone number is refused (null) rather than cleaned up, so a
+ * tampered value can't smuggle in a pause-and-dial suffix or a USSD/MMI code ("*", "#", ",", ";"),
+ * and the app never dials a number other than the one shown.
+ */
+export function telUrl(phone: string): string | null {
+  const trimmed = phone.trim();
+  if (!/^\+?[\d\s().-]+$/.test(trimmed)) return null;
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length < 3 || digits.length > 15) return null;
+  return `tel:${trimmed.startsWith('+') ? '+' : ''}${digits}`;
+}
+
 export function formatPhone(e164: string): string {
   const digits = e164.replace(/\D/g, '');
   if (!e164.trim().startsWith('+') || digits.length < 8) return e164.trim();
