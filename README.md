@@ -11,7 +11,7 @@
 ![TanStack Query](https://img.shields.io/badge/TanStack%20Query-v5-FF4154?logo=reactquery&logoColor=white)
 ![Platforms](https://img.shields.io/badge/iOS%20·%20Android%20·%20Web-Expo%20Go-555)
 
-[Brief](#-the-brief) · [Quick start](#-quick-start) · [Highlights](#-product-highlights) · [Features](#-screens--features) · [Under the hood](#-under-the-hood) · [Roadmap](#%EF%B8%8F-what-could-be-added-next) · [🎨 Style guide](https://andrewsl105.github.io/driver-app/)
+[Brief](#-the-brief) · [Quick start](#-quick-start) · [Highlights](#-product-highlights) · [Features](#-screens--features) · [Under the hood](#-under-the-hood) · [Roadmap](#%EF%B8%8F-what-could-be-added-next) · [🎨 Style guide](https://andrewsl105.github.io/driver-app/) · [📱 Try the app](https://andrewsl105.github.io/driver-app/app/)
 
 </div>
 
@@ -53,6 +53,11 @@ Built with Expo (React Native) + TypeScript, plus a zero-dependency Node mock se
 > Status: logic, persistence, sync, and the "Rukh" visual design with motion and haptics are done.
 
 ## 🚀 Quick start
+
+> [!TIP]
+> **No install:** open the [web demo](https://andrewsl105.github.io/driver-app/app/) in any browser (best at phone width).
+> It has no server: the mock API runs inside the page and keeps its data in your browser, so your
+> changes stay yours. **Reset mock data** in the debug panel starts over.
 
 Requires **Node 20+**.
 
@@ -415,7 +420,7 @@ tool, not a hardened backend.
 - The cached schedule (client names, places, notes) stays in AsyncStorage per driver after sign-out, so
   queued updates survive. On shared phones, clear the cached list on sign-out and keep only the outbox.
 - Face ID is simulated: "locked" is a screen, not a cryptographic gate.
-- Mock server: plain-text passwords in `seed.json`, open CORS, listens on all interfaces (so a phone on
+- Mock server: plain-text passwords in `src/shared/api/mock/seed.json`, open CORS, listens on all interfaces (so a phone on
   the LAN can reach it), `/debug/reset` and `/debug/fail` need no token, and the sign-in lockout is per
   identifier (anyone can lock a driver out). Run it on a trusted network only.
 
@@ -572,8 +577,7 @@ imports only from layers below its own, and slices in one layer never import eac
 
 ```
 server/
-  index.mjs        mock API (node:http), persists to server/data/db.json
-  seed.json        sample data, extended from the brief
+  index.mjs        mock API host (node:http) around src/shared/api/mock, persists to server/data/db.json
 src/
   app/             FSD app layer = Expo Router. _layout.tsx composes the providers; every route file is a
                    one-line re-export of a page (plus its ErrorBoundary). Nothing else lives here.
@@ -590,7 +594,8 @@ src/
                      cached snapshot,
                      and the cards that show a job (HeroCard, CompactCard, StopsList, VehicleCard, DiffHighlight…)
                    session: types, guard, AuthContext, login/logout api, keychain session store
-  shared/          api (request client, error model: classify + userMessage + backoff, debug switches),
+  shared/          api (request client, error model: classify + userMessage + backoff, debug switches,
+                   mock/: the mock API's routes + seed shared by the server and the web demo, demoBackend),
                    config (API URL, sync interval), lib (biometrics seam, haptics, phone, copy, i18n, storage),
                    i18n (shared text: errors, actions, empty states),
                    ui (theme + tokens, components, SheetHost, SlideToConfirm, states/, icons/)
@@ -618,6 +623,13 @@ language is another JSON file per slice plus a locale switch in `createT`.
 
 <details>
 <summary>Endpoints of the zero-dependency Node server</summary>
+
+The routes and rules live in one platform-free module, `src/shared/api/mock/mockApi.mjs` (with the seed and
+place helpers next to it). Two hosts share it: `server/index.mjs` wraps it in `node:http` with the data in
+`server/data/db.json`, and the web demo build (`EXPO_PUBLIC_DEMO=1`, `npm run export:demo`) answers requests in
+the browser through `src/shared/api/demoBackend.ts`, with the data in `localStorage`. The demo reseeds by itself
+when the data is from an earlier day. `.github/workflows/pages.yml` publishes it on every push to `master`, at
+`/app/` next to the style guide.
 
 | Method | Path | Notes |
 | --- | --- | --- |

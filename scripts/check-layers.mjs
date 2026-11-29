@@ -23,7 +23,12 @@ const walkJson = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =
   const p = path.join(d, e.name);
   return e.isDirectory() ? walkJson(p) : e.name.endsWith('.json') ? [p] : [];
 });
-const known = new Set([...files, ...walkJson(src)]);
+// Plain JS modules shared with Node (the mock API in shared/api/mock): importable, not scanned.
+const walkMjs = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+  const p = path.join(d, e.name);
+  return e.isDirectory() ? walkMjs(p) : e.name.endsWith('.mjs') ? [p] : [];
+});
+const known = new Set([...files, ...walkJson(src), ...walkMjs(src)]);
 const resolve = (from, spec) => {
   const base = path.resolve(path.dirname(from), spec);
   for (const ext of ['', '.ts', '.tsx', '/index.ts', '/index.tsx']) if (known.has(base + ext)) return base + ext;

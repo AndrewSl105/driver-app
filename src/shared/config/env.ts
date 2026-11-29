@@ -27,6 +27,11 @@ function resolveApiUrl(): string {
 }
 
 export const API_URL = resolveApiUrl();
+/**
+ * The web demo build (GitHub Pages): no server, the mock API answers inside the browser and keeps
+ * its data in localStorage (see shared/api/demoBackend.ts). Set EXPO_PUBLIC_DEMO=1 at export time.
+ */
+export const DEMO_MODE = process.env.EXPO_PUBLIC_DEMO === '1';
 export const REQUEST_TIMEOUT_MS = 8_000;
 /** Debug tools (dispatcher simulation, reset). On by default because this is a mock app. */
 export const DEBUG_TOOLS = process.env.EXPO_PUBLIC_DEBUG_TOOLS !== 'false';

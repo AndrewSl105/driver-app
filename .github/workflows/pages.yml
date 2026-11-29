@@ -1,0 +1,56 @@
+name: pages
+
+# Publishes https://<owner>.github.io/<repo>/:
+#   /        the Rukh style guide (index.html) and its screenshots (screens/)
+#   /app/    the app's web demo build: no server, the mock API runs in the browser (EXPO_PUBLIC_DEMO=1)
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Export the web demo under /<repo>/app
+        env:
+          EXPO_PUBLIC_DEMO: '1'
+          EXPO_BASE_URL: /${{ github.event.repository.name }}/app
+        run: npx expo export -p web --output-dir _site/app
+      - name: Add the style guide and the SPA fallback
+        run: |
+          cp index.html _site/
+          cp -r screens _site/
+          # GitHub Pages has no rewrites: unknown paths (a reload on /app/assignment/…) get 404.html,
+          # which is the app itself; Expo Router then reads the URL.
+          cp _site/app/index.html _site/404.html
+          # Expo's output has folders starting with "_" (_expo): don't let Jekyll drop them.
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

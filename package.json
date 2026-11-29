@@ -49,7 +49,8 @@
     "test": "rm -rf .test-build && tsc -p tsconfig.test.json && node --test '.test-build/tests/*.test.js' 'server/*.test.mjs'",
     "lint:layers": "node scripts/check-layers.mjs",
     "check": "npm run typecheck && npm run lint && npm run lint:layers && npm test",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "export:demo": "EXPO_PUBLIC_DEMO=1 EXPO_BASE_URL=/driver-app/app expo export -p web --output-dir dist/app"
   },
   "private": true
 }

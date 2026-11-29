@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanPlace, movePickup } from './places.mjs';
+import { cleanPlace, movePickup } from '../src/shared/api/mock/places.mjs';
 
 test('movePickup rotates bays and gates and never stacks a suffix', () => {
   for (const start of ['Central Bus Station, Bay 4', 'Northfield Plant, Gate 2', 'Airport, Terminal 1, Coach Park C']) {

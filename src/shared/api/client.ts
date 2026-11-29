@@ -1,5 +1,6 @@
-import { API_URL, REQUEST_TIMEOUT_MS } from '../config/env';
+import { API_URL, DEMO_MODE, REQUEST_TIMEOUT_MS } from '../config/env';
 import { debugGate } from './debugSwitches';
+import { demoFetch } from './demoBackend';
 import { HttpError, NetworkError, type HttpErrorBody } from './errors';
 
 export { HttpError, NetworkError } from './errors';
@@ -27,7 +28,9 @@ export async function request<T>(
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, {
+    // The demo build answers in the browser (no server); everything after this line is the same.
+    const send = DEMO_MODE ? demoFetch : fetch;
+    res = await send(`${API_URL}${path}`, {
       method: init.method ?? 'GET',
       headers: {
         'Content-Type': 'application/json',
