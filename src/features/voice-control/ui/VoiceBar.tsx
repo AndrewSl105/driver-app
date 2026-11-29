@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { fonts, functional, motion, space, useTheme } from '../../../shared/ui/theme';
+import { useRotatingIndex } from './useRotatingIndex';
 
 /** Rotating examples under "Say a command". */
 const EXAMPLES = ['“Arrived”', '“Running 10 min late”', '“What’s next?”'] as const;
@@ -72,37 +73,17 @@ export function VoiceButton({ onPress }: { onPress: () => void }) {
 
 /** One example at a time, cross-fading every 3 s. Reduce Motion: swaps without the fade. */
 function RotatingExample({ color }: { color: string }) {
-  const reduced = useReducedMotion();
-  const [i, setI] = useState(0);
-  const opacity = useSharedValue(1);
-  const fade = useAnimatedStyle(() => ({ opacity: opacity.get() }));
-
-  useEffect(() => {
-    const half = motion.base / 2;
-    let swap: ReturnType<typeof setTimeout> | undefined;
-    const tick = setInterval(() => {
-      if (reduced) {
-        setI((n) => (n + 1) % EXAMPLES.length);
-        return;
-      }
-      opacity.set(withSequence(withTiming(0, { duration: half }), withTiming(1, { duration: half })));
-      swap = setTimeout(() => setI((n) => (n + 1) % EXAMPLES.length), half);
-    }, EXAMPLE_EVERY_MS);
-    return () => {
-      clearInterval(tick);
-      if (swap) clearTimeout(swap);
-    };
-  }, [reduced, opacity]);
+  const { index, fadeStyle } = useRotatingIndex(EXAMPLES.length, EXAMPLE_EVERY_MS);
 
   return (
     <Animated.Text
-      style={[styles.example, { color }, fade]}
+      style={[styles.example, { color }, fadeStyle]}
       numberOfLines={1}
       maxFontSizeMultiplier={TEXT_MAX_SCALE}
       importantForAccessibility="no"
       accessibilityElementsHidden
     >
-      {EXAMPLES[i]}
+      {EXAMPLES[index]}
     </Animated.Text>
   );
 }

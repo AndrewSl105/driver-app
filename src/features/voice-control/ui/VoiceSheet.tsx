@@ -15,12 +15,13 @@ import Animated, {
 import { formatClockAt, parseWallClock, type ReportCode } from '../../../entities/assignment/core';
 import { useAssignment, useAssignments, useSyncStatus } from '../../../entities/assignment';
 import { parseCommand, type Command } from '../model/parseCommand';
-import { DEMO_PHRASES, demoQueue, phrasePicker, recognizer } from '../model/recognizer';
+import { DEMO_PHRASES, phrasePicker, recognizer } from '../model/recognizer';
 import { NOT_UNDERSTOOD, planCommand, type VoiceCard, type VoiceIcon, type VoicePlan, type VoiceTone } from '../model/voicePlan';
 import { dialDispatch } from '../../../shared/ui/CallRow';
 import { haptics } from '../../../shared/lib/haptics';
 import { fonts, functional, radius, space, useTheme } from '../../../shared/ui/theme';
 import { voiceReplies } from '../model/voiceReplies';
+import { useRecognizerSession } from './useRecognizerSession';
 import { VoiceWaveform } from './VoiceWaveform';
 
 export const VOICE_SHEET_ID = 'voice';
@@ -348,30 +349,7 @@ export function VoiceSheet({
   );
 
   // ---- recognizer wiring: once per mount
-  useEffect(() => {
-    closed.current = false;
-    recognizer.onPartial((t) => {
-      if (!closed.current) patch({ transcript: t, final: false, ...(pending.current ? { state: { tone: 'listening', text: 'Listening for yes or no…' } } : {}) });
-    });
-    recognizer.onFinal((t) => handleFinal(t));
-    recognizer.start(); // the state already starts at "Listening…"
-    const q = demoQueue.take();
-    const t = q ? setTimeout(() => phrasePicker.say(q), 500) : null;
-    return () => {
-      closed.current = true;
-      if (t) clearTimeout(t);
-      clearClose();
-      recognizer.stop();
-      recognizer.onPartial(() => {});
-      recognizer.onFinal(() => {});
-      voiceReplies.stop();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  // Keep the final handler current (it closes over fresh callbacks).
-  useEffect(() => {
-    recognizer.onFinal((t) => handleFinal(t));
-  }, [handleFinal]);
+  useRecognizerSession({ closedRef: closed, pendingRef: pending, patch, handleFinal, clearClose });
 
   const undoTap = () => {
     const undo = undoRef.current;
