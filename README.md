@@ -336,6 +336,10 @@ The session is not behind the simulated unlock (see *Security*); per driver, `dr
 stores `biometricOffered`, `biometricEnabled` and the last identifier. The flow (password → offer →
 signed in → welcome → scanning → …, two misses = lockout) is the pure, unit-tested `nextLoginStep()`
 in `src/features/auth/model/loginFlow.ts`. Swapping in the real thing changes only `biometrics.ts`.
+Face ID only unlocks a session the server still accepts: on launch the app asks `GET /auth/session`
+(at most 2.5 s, `isSessionRejected` in `src/entities/session/model/sessionCheck.ts`). A 401 skips Welcome back and
+opens the password form with the identifier filled in, so the driver identifies once. No signal or no answer
+keeps Face ID, as before.
 
 **Voice: simulated recognition, real understanding.** Speech-to-text for React Native is a native module
 (e.g. `@react-native-voice/voice`), so it needs a development build. Expo Go ships only its bundled
@@ -619,6 +623,7 @@ language is another JSON file per slice plus a locale switch in `createT`.
 | --- | --- | --- |
 | POST | `/auth/login` | `{ identifier, password }` → `{ token, driver, dispatch }` |
 | POST | `/auth/logout` | ends the token's session |
+| GET | `/auth/session` | 200 while the token is signed in, 401 once it isn't; asked on launch before Face ID is offered |
 | GET | `/assignments` | jobs for the token's driver |
 | POST | `/assignments/:id/status` | `{ from, to, at, boarded? }`, idempotent, 409 on an invalid transition or an unacknowledged change |
 | POST | `/assignments/:id/ack` | `{ version }` |

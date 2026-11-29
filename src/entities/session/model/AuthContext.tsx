@@ -4,6 +4,7 @@ import { sessionApi } from '../api/sessionApi';
 import { setSimulateOffline } from '../../../shared/api/debugSwitches';
 import { classify, HttpError, retryAfterSec, toastLine, userMessage } from '../../../shared/api/errors';
 import { sessionStore, type AccountPrefs } from '../api/sessionStore';
+import { isSessionRejected } from './sessionCheck';
 import type { Session } from './types';
 
 /**
@@ -119,8 +120,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (async () => {
       const s = await sessionStore.loadSession();
       const prefs = s ? await sessionStore.loadAccount(s.driver.id) : null;
+      const faceId = !!s && !!prefs?.biometricEnabled;
+      // Face ID only unlocks a session the server still accepts. A rejected token goes straight to the
+      // password (identifier filled in), so the driver identifies once, not Face ID and then the password.
+      const rejected = s && faceId ? await isSessionRejected(() => sessionApi.check(s.token)) : false;
       setAccount(prefs);
-      setFlow({ locked: !!s && !!prefs?.biometricEnabled });
+      setFlow({ locked: faceId, passwordOnly: rejected });
       setSession(s);
     })();
   }, [setFlow]);
@@ -169,10 +174,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(null);
   }, [setFlow]);
 
-  const lock = useCallback(() => {
-    if (!sessionRef.current) return;
+  const lock = useCallback(async () => {
+    const s = sessionRef.current;
+    if (!s) return;
     setSimulateOffline(false);
-    setFlow({ postLogin: null, passwordOnly: false, locked: true });
+    // Same check as a real relaunch: no Face ID for a session the server has already ended.
+    const rejected = await isSessionRejected(() => sessionApi.check(s.token));
+    if (sessionRef.current !== s) return;
+    setFlow({ postLogin: null, passwordOnly: rejected, locked: true });
   }, [setFlow]);
 
   const unlock = useCallback(() => setFlow({ postLogin: 'unlocked', locked: false, passwordOnly: false }), [setFlow]);

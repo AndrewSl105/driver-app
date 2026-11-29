@@ -10,6 +10,9 @@ export const sessionApi = {
     return { token: data.token, driver: { id: data.driver.id, name: data.driver.name }, dispatch: { name: data.dispatch.name, phone: data.dispatch.phone } };
   },
 
+  /** Throws an HttpError 401 when the server no longer accepts this token. */
+  check: (token: string) => request<{ ok: true }>('/auth/session', { token }),
+
   /** Ends the session on the server. Best effort: the caller signs out locally whatever happens. */
   logout: (token: string) => request<{ ok: true }>('/auth/logout', { method: 'POST', token, bypassOffline: true }),
 };

@@ -342,6 +342,9 @@ async function handle(req, res) {
     return json(res, 200, { ok: true });
   }
 
+  // Is this saved token still signed in? The app asks on launch, before it offers Face ID.
+  if (method === 'GET' && path === '/auth/session') return json(res, 200, { ok: true, driverId });
+
   if (method === 'GET' && path === '/assignments') {
     const list = db.assignments.filter((a) => a.driverId === driverId).map(publicAssignment);
     return json(res, 200, { assignments: list, serverTime: new Date().toISOString() });
