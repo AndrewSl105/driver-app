@@ -1,14 +1,60 @@
-# Driver app (49x test task)
+<div align="center">
 
-Mock mobile app for bus drivers: log in, see your assignments by day, open a job, and move it through
-**Not started → On the way → Arrived at pickup → In progress → Completed**.
-Expo (React Native) + TypeScript, plus a zero-dependency Node mock server.
+# 🚌 Driver app
 
+**Assignments, live status and dispatcher changes for bus drivers, in one hand, on the road.**
+
+![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo&logoColor=white)
+![React Native 0.88](https://img.shields.io/badge/React%20Native-0.88-61DAFB?logo=react&logoColor=black)
+![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Expo Router](https://img.shields.io/badge/Expo%20Router-file--based-4630EB)
+![TanStack Query](https://img.shields.io/badge/TanStack%20Query-v5-FF4154?logo=reactquery&logoColor=white)
+![Platforms](https://img.shields.io/badge/iOS%20·%20Android%20·%20Web-Expo%20Go-555)
+
+[Brief](#-the-brief) · [Quick start](#-quick-start) · [Highlights](#-product-highlights) · [Features](#-screens--features) · [Under the hood](#-under-the-hood) · [Roadmap](#%EF%B8%8F-what-could-be-added-next)
+
+</div>
+
+---
+
+## 📋 The brief
+
+The client is a bus operator running **employee shuttles** and **coach transfers for tour groups**.
+
+| | Before | With this app |
+| --- | --- | --- |
+| 🗂️ Assigning | Dispatchers fill in spreadsheets | Dispatch publishes jobs to the driver's phone |
+| 📞 Changes | Reach drivers by phone or email | Arrive in the app as a diff the driver must acknowledge |
+| 📍 Progress | Driver calls in | Driver reports status from the app, even offline |
+
+**One assignment = one job:** one bus, one driver, a start time and a start place.
+
+Required: **Login**, **My assignments**, **Assignment details**, **Live status**, plus any other functions that are relevant. Every job moves through:
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Not started" as NS
+  state "On the way" as OW
+  state "Arrived at pickup" as AR
+  state "In progress" as IP
+  state "Completed" as CO
+  [*] --> NS
+  NS --> OW: slide
+  OW --> AR: slide
+  AR --> IP: slide + head count
+  IP --> CO: hold 1.2 s (after last stop)
+  CO --> [*]
+```
+
+Built with Expo (React Native) + TypeScript, plus a zero-dependency Node mock server.
+
+> [!NOTE]
 > Status: logic, persistence, sync, and the "Rukh" visual design with motion and haptics are done.
 
-## Run it
+## 🚀 Quick start
 
-Requires Node 20+.
+Requires **Node 20+**.
 
 ```bash
 npm install
@@ -16,10 +62,13 @@ npm run server        # mock API on :4000 (keep it running)
 npm run web           # in a 2nd terminal; or `npm start` and scan the QR with Expo Go
 ```
 
-Demo login: `driver@49x.test` **or** `+49 151 12345678`, password `shuttle123`.
-Updating from an older build with a saved session? Log out and sign in once, so the app records the
-account it needs for the Face ID offer and the "Welcome back" screen.
-A second account (`other@49x.test`) shows that drivers only see their own jobs.
+> [!TIP]
+> **Demo login:** `driver@49x.test` **or** `+49 151 12345678`, password `shuttle123`.
+> A second account (`other@49x.test`) shows that drivers only see their own jobs.
+> On the login screen, **Use demo account** fills both fields.
+
+<details>
+<summary><b>🧰 All commands</b></summary>
 
 | Command | What it does |
 | --- | --- |
@@ -29,28 +78,164 @@ A second account (`other@49x.test`) shows that drivers only see their own jobs.
 | `npm run typecheck` | Strict TypeScript, app + tests |
 | `npm run lint` | ESLint (`eslint-config-expo`) |
 | `npm run lint:layers` | Feature-Sliced Design import rules (`scripts/check-layers.mjs`) |
+| `npm run check` | typecheck + lint + layers + tests |
+
+</details>
+
+<details>
+<summary><b>🌐 API URL &amp; upgrading an old build</b></summary>
 
 The API URL is detected automatically (web/iOS sim → `localhost`, Android emulator → `10.0.2.2`,
 phone with Expo Go → the Metro host's LAN IP). Override with `EXPO_PUBLIC_API_URL`.
 
-## What's in it
+Updating from an older build with a saved session? Log out and sign in once, so the app records the
+account it needs for the Face ID offer and the "Welcome back" screen.
 
-- **Login** with phone or email + password (client-side format check, server-side mock check). The session persists. Navy header with a time-based greeting, the form card under it, and **Log in** at the bottom in the thumb zone, kept above the keyboard. Show/hide password, inline errors with a shake, **Forgot password?** (points to dispatch) and **Use demo account** to fill both fields.
-- **Voice commands (simulated recognition, real parser; see below).** While a trip is under way, a mic is docked at the bottom of the job screen. Say "arrived", "running 15 min late", "stuck in traffic", "passenger issue", "what's next?", "call dispatch", "undo", in English or Ukrainian. Reversible actions run at once with a spoken or captioned reply and a 3 s **Undo**. Breakdown and complete trip always ask yes/no first. Anything unclear gets "Sorry, I didn't get that" and never triggers an action. Every button keeps working: voice is a shortcut.
-- **Face ID unlock (simulated, see below).** After the first password login a sheet asks once per account: "Unlock with Face ID next time?". With it on, a relaunch shows **Welcome back** (avatar, name, identifier) and the Face ID prompt opens by itself; the list is not mounted until it unlocks. A miss shakes and offers *Try Face ID again* / *Use password*; the second miss shows "Too many attempts" and opens the password form with the identifier filled in. Toggle it under **Unlock with Face ID** in the list footer.
-- **My assignments**: grouped by day (Today / Tomorrow / weekday), ordered by start time. The current job is highlighted, with "starts in 35 min" or "due 10 min ago". Pull to refresh, empty state, sync status line.
-- **Assignment list**: per day, the current job as a filled **hero card**, then the other open jobs as compact cards (each place shown once, under its own time), then a collapsed **✓ Completed (n)** fold. The fold opens in place; its cards show facts, not plan ("50 of 50 on board · on time"). It starts collapsed every day (state kept in memory per day). A job completed in this session stays the hero for 2.6 s with a green lap and "Done · on time", then folds away and the count bumps. When everything today is done, the day says "All of today's jobs are done ✓". Yesterday's completed jobs stay hidden (`groupByDay`, unchanged).
-- **Assignment details**: pickup and drop-off time and place, duration, bus plate and seats, passengers, client, job type, dispatch notes, itinerary, call-dispatch button.
-- **Live status**: one control that always shows the *next* step ("Slide · I'm on the way", …). Reversible steps are a slide; completing the trip is a hold bar that appears only after the last stop is checked in. No single accidental tap changes a status.
-- **Dispatcher changes**: the debug button changes the next open job on the server (scenario 1: pickup moved and delayed 15 min; scenario 2: more passengers and a bigger bus). A blocking bottom sheet covers whatever the driver is looking at, buzzes twice, and shows each change as ~~05:20~~ → **05:35**. It stays until the driver taps **Got it**, and status updates on that job are blocked until then. The acknowledgement goes through the offline queue, so it survives a restart even without signal.
-- **Stop check-in**: during the trip the job screen's *Now* card shows the next stop with one big **Check in** button; it turns green with a drawn ✓, offers **Undo check-in** for 5 s (even after the next stop has slid in), and the stops list below stays read-only, showing "15:31 ✓" or "16:10 · +25" per stop.
-- **Directions**: **Navigate to pickup** opens a small sheet that opens Google Maps, Apple Maps (iOS) or Waze through https universal links, so it works in Expo Go and falls back to the website when the app isn't installed. Coordinates are used when the job has them.
-- **Need help?**: three one-tap reports (*Running late*, *Stuck in traffic*, *Passenger issue*) as centred tiles with animated icons, a full-width **slide to report breakdown**, and a quiet **Call dispatch** row with the number formatted. Every report goes out at once through the offline queue and raises a popup that follows delivery (Sending… / Waiting for signal → Delivered · 15:41 → Seen by dispatch ✓, the last one mocked) with a 5 s **Undo** that withdraws the queued op or tells dispatch to ignore it. A sent report turns its tile yellow (dispatch knows, the problem is still open) until its 2-minute cooldown ends; tapping it again only shakes it. After a breakdown, Call dispatch turns yellow and rings until the report is undone.
-- **Offline**: a red *No signal* shade drops under the status bar after **two** failed syncs in a row (or at once when the driver does something while offline), with the queued count. When the queue has gone out it turns green ("Back online · 3 updates sent") and retracts. With the debug switch on, the shade therefore appears after the second sync attempt (up to ~15 s), or immediately on the next tap. The debug panel has a **Simulate offline** switch that makes every request fail as if there were no signal. Debug endpoints bypass it, so dispatch can still change a job while the driver is "offline".
-- **Head count**: **Start trip** opens a counter that defaults to the expected number (one tap in the common case), with large ± buttons. The job then shows "40 of 42 boarded · 2 missing".
-- **Screen stays on during an active trip** (On the way, Arrived, In progress) on the job screen and on the list while its hero job is under way; can be turned off with **Keep screen on during trips** in settings. A small sun in the job header shows when it's on.
+</details>
 
-## Data model changes (vs. the brief)
+## ✨ Product highlights
+
+| | Principle | In practice |
+| :---: | --- | --- |
+| 🎯 | **One primary action per screen** | The control always names the next step: "Slide · I'm on the way". |
+| 👆 | **Slide for reversible, hold for irreversible** | Complete trip and breakdown need a hold or a full slide, so nothing important happens on an accidental tap. |
+| 📣 | **Dispatcher changes are loud, once** | A blocking bottom sheet with an animated ~~old~~ → **new** diff and a double haptic, then quiet. |
+| 📶 | **Offline is a normal state** | A shade says "saved on this phone · N updates waiting"; a **Live / Syncing / Offline** pill replaces timestamps. |
+| ✅ | **Completed jobs fold away** | The finished hero hands over to the "Completed" fold, which shows facts (boarded, punctuality) rather than the plan. |
+| 🆘 | **Need help? panel** | One-tap reports with icons and a delivery status (Sending → Delivered → Seen) plus Undo; a breakdown slider turns **Call dispatch** urgent. |
+| 🎙️ | **Voice is a shortcut, not a replacement** | Reversible commands act with Undo; irreversible ones ask yes/no first; unclear input never acts. |
+| 🔐 | **Simulated Face ID with password fallback** | Works the same in Expo Go, on iOS, Android and the web. |
+| 🛣️ | **Built for real driving** | Large tap targets (56–72 px), haptics on every confirmed action, tabular figures, Reduce Motion respected. |
+
+## 🛠️ Technical highlights
+
+| | What | Why it matters |
+| :---: | --- | --- |
+| ⚛️ | **Expo + TypeScript (strict) + Expo Router** | TS is my main stack; file-based routes, one codebase for iOS, Android and web. |
+| 🧾 | **Dispatcher changes as versioned diffs** | `version`, `acknowledgedVersion` and `changes[]` make the acknowledgement durable data, not UI state. |
+| 🕰️ | **Time handled correctly** | Wall-clock times in the operator's offset, independent of the phone's time zone. Jobs grouped by start day, `+1` on trips past midnight, yesterday's unfinished trip stays visible, and a sanity guard catches rollover errors. |
+| 🧯 | **One error model (`classify` → `userMessage`)** | Every surface uses the same driver-friendly copy, with backoff retries. |
+| 🗣️ | **Voice command parser** | Real, bilingual (EN / UK), with minute extraction and Unicode-safe word boundaries; table-tested. |
+| 🎞️ | **Animations on the UI thread** | Reanimated + Gesture Handler. The route border uses analytic geometry: the bus position is computed, not measured. |
+| 🌗 | **Design tokens for Day and true-black Night (OLED)** | Contrast-checked to 4.5:1. |
+| 📤 | **Local-first outbox** | Every write applies at once, is saved to disk and is sent in order; idempotent server, safe retries. |
+
+```mermaid
+flowchart LR
+  T([👆 Driver taps]) --> O[(Outbox on disk)]
+  O -->|replayed on top| UI[📱 UI shows server state + outbox]
+  O -->|sent in order, retried with backoff| S[(Server)]
+  S -->|polled every 15 s| Q[TanStack Query cache]
+  Q --> UI
+  S -->|409 / 404| D[Op dropped + one-line notice]
+  S -.->|offline / 5xx| O
+```
+
+## 📱 Screens & features
+
+Click a feature to expand it.
+
+<details>
+<summary>🔑 <b>Login</b>: phone or email + password, persistent session</summary>
+
+Login with phone or email + password (client-side format check, server-side mock check). The session persists. Navy header with a time-based greeting, the form card under it, and **Log in** at the bottom in the thumb zone, kept above the keyboard. Show/hide password, inline errors with a shake, **Forgot password?** (points to dispatch) and **Use demo account** to fill both fields.
+
+</details>
+
+<details>
+<summary>🙂 <b>Face ID unlock</b> (simulated): Welcome back, with password fallback</summary>
+
+After the first password login a sheet asks once per account: "Unlock with Face ID next time?". With it on, a relaunch shows **Welcome back** (avatar, name, identifier) and the Face ID prompt opens by itself; the list is not mounted until it unlocks. A miss shakes and offers *Try Face ID again* / *Use password*; the second miss shows "Too many attempts" and opens the password form with the identifier filled in. Toggle it under **Unlock with Face ID** in the list footer.
+
+</details>
+
+<details>
+<summary>🗓️ <b>My assignments</b>: grouped by day, the current job as a hero card</summary>
+
+- Grouped by day (Today / Tomorrow / weekday), ordered by start time. The current job is highlighted, with "starts in 35 min" or "due 10 min ago". Pull to refresh, empty state, sync status line.
+- Per day, the current job as a filled **hero card**, then the other open jobs as compact cards (each place shown once, under its own time), then a collapsed **✓ Completed (n)** fold. The fold opens in place; its cards show facts, not plan ("50 of 50 on board · on time"). It starts collapsed every day (state kept in memory per day).
+- A job completed in this session stays the hero for 2.6 s with a green lap and "Done · on time", then folds away and the count bumps. When everything today is done, the day says "All of today's jobs are done ✓". Yesterday's completed jobs stay hidden (`groupByDay`, unchanged).
+
+</details>
+
+<details>
+<summary>📄 <b>Assignment details</b>: times, places, bus, passengers, notes</summary>
+
+Pickup and drop-off time and place, duration, bus plate and seats, passengers, client, job type, dispatch notes, itinerary, call-dispatch button.
+
+</details>
+
+<details>
+<summary>🟢 <b>Live status</b>: one control, always the next step</summary>
+
+One control that always shows the *next* step ("Slide · I'm on the way", …). Reversible steps are a slide; completing the trip is a hold bar that appears only after the last stop is checked in. No single accidental tap changes a status.
+
+</details>
+
+<details>
+<summary>📍 <b>Stop check-in</b>: one big button, 5 s Undo</summary>
+
+During the trip the job screen's *Now* card shows the next stop with one big **Check in** button; it turns green with a drawn ✓, offers **Undo check-in** for 5 s (even after the next stop has slid in), and the stops list below stays read-only, showing "15:31 ✓" or "16:10 · +25" per stop.
+
+</details>
+
+<details>
+<summary>👥 <b>Head count</b>: one tap in the common case</summary>
+
+**Start trip** opens a counter that defaults to the expected number (one tap in the common case), with large ± buttons. The job then shows "40 of 42 boarded · 2 missing".
+
+</details>
+
+<details>
+<summary>📣 <b>Dispatcher changes</b>: blocking sheet with an old → new diff</summary>
+
+The debug button changes the next open job on the server (scenario 1: pickup moved and delayed 15 min; scenario 2: more passengers and a bigger bus). A blocking bottom sheet covers whatever the driver is looking at, buzzes twice, and shows each change as ~~05:20~~ → **05:35**. It stays until the driver taps **Got it**, and status updates on that job are blocked until then. The acknowledgement goes through the offline queue, so it survives a restart even without signal.
+
+</details>
+
+<details>
+<summary>🆘 <b>Need help?</b>: one-tap reports, breakdown slider, call dispatch</summary>
+
+Three one-tap reports (*Running late*, *Stuck in traffic*, *Passenger issue*) as centred tiles with animated icons, a full-width **slide to report breakdown**, and a quiet **Call dispatch** row with the number formatted. Every report goes out at once through the offline queue and raises a popup that follows delivery (Sending… / Waiting for signal → Delivered · 15:41 → Seen by dispatch ✓, the last one mocked) with a 5 s **Undo** that withdraws the queued op or tells dispatch to ignore it. A sent report turns its tile yellow (dispatch knows, the problem is still open) until its 2-minute cooldown ends; tapping it again only shakes it. After a breakdown, Call dispatch turns yellow and rings until the report is undone.
+
+</details>
+
+<details>
+<summary>🎙️ <b>Voice commands</b>: simulated recognition, real parser (EN / UK)</summary>
+
+While a trip is under way, a mic is docked at the bottom of the job screen. Say "arrived", "running 15 min late", "stuck in traffic", "passenger issue", "what's next?", "call dispatch", "undo", in English or Ukrainian. Reversible actions run at once with a spoken or captioned reply and a 3 s **Undo**. Breakdown and complete trip always ask yes/no first. Anything unclear gets "Sorry, I didn't get that" and never triggers an action. Every button keeps working: voice is a shortcut. See [Key decisions](#%EF%B8%8F-key-decisions-and-trade-offs) for how it works.
+
+</details>
+
+<details>
+<summary>🧭 <b>Directions</b>: Google Maps, Apple Maps or Waze</summary>
+
+**Navigate to pickup** opens a small sheet that opens Google Maps, Apple Maps (iOS) or Waze through https universal links, so it works in Expo Go and falls back to the website when the app isn't installed. Coordinates are used when the job has them.
+
+</details>
+
+<details>
+<summary>📶 <b>Offline</b>: "No signal" shade, queued count, "Back online"</summary>
+
+A red *No signal* shade drops under the status bar after **two** failed syncs in a row (or at once when the driver does something while offline), with the queued count. When the queue has gone out it turns green ("Back online · 3 updates sent") and retracts. With the debug switch on, the shade therefore appears after the second sync attempt (up to ~15 s), or immediately on the next tap. The debug panel has a **Simulate offline** switch that makes every request fail as if there were no signal. Debug endpoints bypass it, so dispatch can still change a job while the driver is "offline".
+
+</details>
+
+<details>
+<summary>☀️ <b>Screen stays on</b> during an active trip</summary>
+
+On the way, Arrived and In progress keep the screen on, on the job screen and on the list while its hero job is under way; can be turned off with **Keep screen on during trips** in settings. A small sun in the job header shows when it's on.
+
+</details>
+
+## 🔍 Under the hood
+
+Each section is collapsed; expand the one you need.
+
+### 🗃️ Data model changes
+
+<details>
+<summary>New fields vs. the brief: <code>version</code>, <code>acknowledgedVersion</code>, <code>changes[]</code>, <code>reports[]</code>…</summary>
 
 Starting from the brief's shape, every assignment gains:
 
@@ -72,7 +257,12 @@ The login response also returns `dispatch: { name, phone }` for the call button.
 **Dates.** The seed is written for 2 December as in the brief. On reset the server shifts every date
 so that day becomes *today*, so the demo always has a "Today" section. `--no-rebase` keeps the dates as written.
 
-## Key decisions and trade-offs
+</details>
+
+### ⚖️ Key decisions and trade-offs
+
+<details>
+<summary>Outbox, idempotent server, wall-clock time, midnight, safety rules, state split, simulated biometrics and voice</summary>
 
 **Local-first status updates (outbox).** A tap applies at once and is written to disk as a pending
 operation. The server state and the outbox are stored separately, and the UI shows the server
@@ -185,7 +375,12 @@ they are also read aloud with `expo-speech`.
 (simulate relaunch)**, which returns to Welcome back without killing the app. **Voice demo phrases**
 opens the job that's under way with the mic on and "says" the chosen phrase there.
 
-## Security
+</details>
+
+### 🔒 Security
+
+<details>
+<summary>What's done in the app, and what production still needs</summary>
 
 What the app does, and what a production build would still need. The mock server is a development
 tool, not a hardened backend.
@@ -220,7 +415,12 @@ tool, not a hardened backend.
   the LAN can reach it), `/debug/reset` and `/debug/fail` need no token, and the sign-in lockout is per
   identifier (anyone can lock a driver out). Run it on a trusted network only.
 
-## Design & motion
+</details>
+
+### 🎨 Design & motion
+
+<details>
+<summary>"Rukh" design system, Day / Night themes, slide &amp; hold, sheets, haptics, dependencies</summary>
 
 The visual layer follows the "Rukh" design system with a navy primary, `#001c4f` (`src/shared/ui/theme.ts`). Its Night counterparts (`#1c6cff` brand, `#3d82ff` in progress) are derived from it by the Rukh rule: same hue, the lightest shade that still carries white text at 4.5:1.
 
@@ -287,7 +487,12 @@ what this task is graded on, and these are the Expo-recommended way to do them (
 No UI kit, bottom-sheet or animation library beyond these: the sheet host, toast, slide and hold are
 built here on Reanimated and Gesture Handler.
 
-## Job screen hierarchy
+</details>
+
+### 🧱 Job screen hierarchy
+
+<details>
+<summary>Three zones (Now · Stops · Need help?) and one primary action</summary>
 
 While a trip is in progress the job screen has three zones and **one** primary action:
 
@@ -320,7 +525,12 @@ swiping from anywhere). On iOS 18 and below, react-native-screens runs the full-
 ignored for these animations. **Web** has no native stack animation: screens change without a slide.
 This is accepted, not faked.
 
-## Hero card & route border
+</details>
+
+### 🛞 Hero card & route border
+
+<details>
+<summary>The trip as one lap around the card; the bus position is computed, not measured</summary>
 
 The hero card shows the **next point**, not the whole job, stacked the way a driver reads the road:
 a small context label ("Pickup", "Next stop"), the **stop name** at 30 px (wraps, never truncated),
@@ -344,7 +554,12 @@ so nothing is measured at runtime; the bus eases toward its target on the UI thr
 the list is focused and the hero is on screen. With Reduce Motion it jumps to its target, and the
 pulse and burst are off.
 
-## Project structure
+</details>
+
+### 🗂️ Project structure
+
+<details>
+<summary>Feature-Sliced Design layers, public APIs and per-slice text</summary>
 
 `src/` follows [Feature-Sliced Design](https://feature-sliced.design). Layers, top to bottom; a module
 imports only from layers below its own, and slices in one layer never import each other:
@@ -391,7 +606,12 @@ is type-checked against the JSON, so a missing or misspelt key fails the typeche
 actions and empty states live once, in `src/shared/i18n/en.json`. Only English for now: a second
 language is another JSON file per slice plus a locale switch in `createT`.
 
-## Mock API
+</details>
+
+### 🔌 Mock API
+
+<details>
+<summary>Endpoints of the zero-dependency Node server</summary>
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -409,7 +629,12 @@ language is another JSON file per slice plus a locale switch in `createT`.
 
 Wrong passwords: the 5th in a row for one identifier pauses sign-in for 5 minutes (`429 { retryAfterSec }`).
 
-## Empty & error states
+</details>
+
+### 🧯 Empty & error states
+
+<details>
+<summary>Principles, the error model, UI patterns, and how to trigger all 15 states</summary>
 
 Visual reference: "Empty and error states" (15 states in 5 groups, each with its pattern named).
 
@@ -497,25 +722,56 @@ Other kinds: `{"kind":"429"}` (rate limit, shown like a server problem outside s
 
 "Job without stops" here means no stops *between* pickup and drop-off. The itinerary always carries those two, and the trip flow runs on them.
 
-## Left out (for now)
+</details>
+
+## 🗺️ What could be added next
+
+Ordered roughly by value to drivers and dispatch.
+
+### For drivers
+
+- [ ] 📸 **Photos and notes per trip.** The driver attaches a photo (damage, a lost item, a blocked bay) or a short note, sent through the same offline outbox.
+- [ ] 🧰 **Pre-trip vehicle checklist.** A short required check before "I'm on the way" (tyres, lights, cleanliness, fuel, first-aid kit), each item one tap; any "not OK" creates a report to dispatch.
+- [ ] 🔎 **List filters.** Today / Tomorrow / This week as a segmented control in the header, remembered per session.
+- [ ] 🔊 **Spoken and distinct alerts in the background.** Text-to-speech for critical events ("Pickup moved to Bay 7") and a different sound per type (change, reminder, message from dispatch).
+- [ ] 🕶️ **Glance view while driving.** Turns on automatically while on the way or in progress: a black-and-white full screen with the next stop, the time and one action.
+- [ ] ⏱️ **Auto-lock** after time in the background, never during an active trip.
+- [ ] 🔔 **Push notifications for dispatcher changes**, with acknowledgement from the notification itself.
+- [ ] ⏳ **Send the spoken minutes.** Add `minutes?` to the report op and the API, so "15 min late" reaches dispatch as said.
+
+### Platform
+
+- [ ] 🧬 **Real recognition and biometrics.** On-device speech-to-text and `expo-local-authentication`, behind the existing interfaces (one file each).
+
+  <details>
+  <summary>How the swap works</summary>
+
+  - **Biometrics:** replace the mock in `src/shared/lib/biometrics.ts` with `expo-local-authentication`
+    (`hasHardwareAsync` + `isEnrolledAsync` → `isAvailable`, `authenticateAsync` → `authenticate`,
+    mapping its errors to `not_recognised` / `cancelled` / `lockout`). That one file is the whole swap.
+    The session token is already in `expo-secure-store`; with real biometrics I'd put it behind the
+    same unlock (`requireAuthentication`).
+  - **Voice:** swap `src/features/voice-control/model/recognizer.ts` for on-device speech-to-text in a
+    development build (the parser and planner stay as they are). Then add a wake word ("Hey Rukh"), so
+    the driver never has to touch the phone at all.
+
+  </details>
+
+- [ ] ⚡ **Live updates.** Replace polling with server-sent events or a websocket, and use ETags for cheap refreshes.
+
+### Quality & insight
+
+| | Tool | Goal |
+| :---: | --- | --- |
+| 🧪 | **Maestro** E2E flows | login → status → restart → still there |
+| 🌍 | **Localisation** (DE / UK) | Another `en.json` per slice plus a locale switch in `createT` |
+| 🐞 | **Sentry**: crashes and performance | Find out about crashes before drivers report them |
+| 🔥 | **Microsoft Clarity**: heatmaps and session replay | See where drivers tap and where they miss |
+| 🧫 | **PostHog** (optional): post-hoc analysis and experiments | A/B tests with feature flags, e.g. show Glance view to 20% of drivers and compare |
+
+### 🚧 Left out (for now)
 
 - Free-text reports and photos (e.g. of a breakdown). The one-tap codes cover the common cases.
 - Real push notifications for dispatcher changes. Polling every 15 s stands in for them.
 - A real token refresh: a 401 asks the driver to sign in again (or, simulated, re-uses the session after Face ID). i18n, and E2E tests on a device.
 - DST: the rebase uses a fixed UTC offset per job, which is fine for the demo window.
-
-## What I'd do next
-
-1. Push notifications for dispatcher changes, with acknowledgement from the notification itself.
-2. Replace polling with server-sent events or a websocket, and use ETags for cheap refreshes.
-3. Maestro E2E flows (login → status → restart → still there).
-4. Real biometrics: replace the mock in `src/shared/lib/biometrics.ts` with `expo-local-authentication`
-   (`hasHardwareAsync` + `isEnrolledAsync` → `isAvailable`, `authenticateAsync` → `authenticate`,
-   mapping its errors to `not_recognised` / `cancelled` / `lockout`). That one file is the whole swap.
-   The session token is already in `expo-secure-store`; with real biometrics I'd put it behind the
-   same unlock (`requireAuthentication`).
-5. Real voice input: swap `src/features/voice-control/model/recognizer.ts` for on-device speech-to-text in a development
-   build (the parser and planner stay as they are). Then add a wake word ("Hey Rukh"), so the
-   driver never has to touch the phone at all.
-6. Send the spoken minutes: add `minutes?` to the report op and the API, so "15 min late" reaches
-   dispatch as said.
