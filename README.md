@@ -476,9 +476,19 @@ tool, not a hardened backend.
 The visual layer follows the "Rukh" design system with a navy primary, `#001c4f` (`src/shared/ui/theme.ts`). Its Night counterparts (`#1c6cff` brand, `#3d82ff` in progress) are derived from it by the Rukh rule: same hue, the lightest shade that still carries white text at 4.5:1.
 
 **Themes.** *Day* (brand blue header, light panel) and *Night* (true black, cards outlined with a
-hairline instead of a shadow). Auto follows the system; the footer of the list has an Auto / Day /
-Night switch saved in AsyncStorage. A theme switch repaints at once: animated colours are driven by
-numbers (`interpolateColor` over the current palette), never by tweening colour strings. The splash
+hairline instead of a shadow). Auto follows the system. The switch is the sun / moon button in the list
+header, left of the avatar: a tap flips Day ↔ Night, a long-press opens a sheet with Auto / Day / Night
+(saved in AsyncStorage). A theme switch repaints at once: animated colours are driven by
+numbers (`interpolateColor` over the current palette), never by tweening colour strings.
+
+**Theme reveal.** On top of that instant repaint, the new theme spreads over the screen as a circle growing
+from the button (`themeMotion`: 650 ms reveal, 500 ms sun ↔ moon morph, `easing.out`), while the icon morphs.
+`ThemeTransition` (`src/shared/ui`) snapshots the app in the old theme with Skia's `makeImageFromView`,
+covers the screen with it, switches the theme underneath, and cuts a growing even-odd hole in the snapshot.
+The web build does the same with the browser's View Transitions API (`ThemeTransition.web.tsx`), so the
+web demo doesn't download Skia. Reduce Motion: a 200 ms crossfade, no circle, no morph. A snapshot that
+fails or takes over 150 ms means an instant switch, never an error. The rules (`nextScheme`,
+`revealRadius`, `shouldAnimate`) are pure and tested in `src/shared/lib/themeSwitch.ts`. The splash
 screen stays up until the Onest fonts, the theme preference and the session are loaded. Where a
 token pair would fail 4.5:1 (white on the bright Night danger/success/sky), the text uses the dark
 `onWarn` ink instead.
@@ -533,6 +543,7 @@ what this task is graded on, and these are the Expo-recommended way to do them (
 | `expo-keep-awake` | Keeps the screen on while a trip is under way (dashboard mount, readable at a glance), behind the "Keep screen on during trips" setting (on by default). In Expo Go; on web it uses the Screen Wake Lock API and silently does nothing where that's missing. |
 | `expo-secure-store` | Holds the session token in the keychain / keystore instead of AsyncStorage (see *Security*). In Expo Go. |
 | `expo-speech` | Optional spoken replies to voice commands, behind the "Speak voice replies" setting (off by default). In Expo Go, no permission needed. |
+| `@shopify/react-native-skia` | The theme reveal: snapshots the screen (`makeImageFromView`) and draws it with a growing circular hole. In Expo Go. Not loaded on web, which uses View Transitions. |
 | `expo-system-ui` | Needed on Android for `userInterfaceStyle: automatic` (Auto theme follows the system) and sets the root background per theme. |
 
 No UI kit, bottom-sheet or animation library beyond these: the sheet host, toast, slide and hold are

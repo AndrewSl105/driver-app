@@ -8,7 +8,9 @@ import { preferences } from '../lib/storage/preferences';
  * "Rukh" design tokens. Primary brand #001c4f (navy); the Night brand and in-progress colours are
  * derived from it with the Rukh formula (same hue, lightest shade that keeps white text at 4.5:1).
  * Colours come in two themes. Spacing, radius, type, size and motion are theme-independent.
- * Screens read colours only through useTheme(), so a theme switch repaints at once (never animated).
+ * Screens read colours only through useTheme(), so a theme switch repaints at once. The circular reveal
+ * from the header's theme button is an overlay on top of that instant repaint (ThemeTransition), not a
+ * colour tween.
  */
 
 export type Scheme = 'day' | 'night';
@@ -256,6 +258,19 @@ export const authMotion = {
   cardResize: 200,
   errorIn: 160,
   errorOut: 120,
+} as const;
+
+/** The header's theme button and the circular reveal (ThemeTransition). */
+export const themeMotion = {
+  /** The circle, from the button to the farthest corner. */
+  reveal: 650,
+  /** Sun ↔ moon morph. */
+  icon: 500,
+  /** Reduce Motion: the old theme crossfades away instead. */
+  reducedFade: 200,
+  longPress: 500,
+  /** Give up on the reveal (and switch at once) if the snapshot of the old theme is slower than this. */
+  snapshotBudget: 150,
 } as const;
 
 /** Hero card handover: how long a just-completed hero stays, then how long it takes to fold away. */

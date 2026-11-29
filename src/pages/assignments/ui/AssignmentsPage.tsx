@@ -25,6 +25,7 @@ import { useAuth } from '../../../entities/session';
 import { CompletedFold } from '../../../widgets/completed-fold';
 import { Button, Entrance, panelStyle, Txt, useNow } from '../../../shared/ui/components';
 import { ConnectionPill, OfflineShade } from '../../../widgets/screen-header';
+import { ThemeToggleButton } from '../../../features/toggle-theme';
 import { DebugPanel } from '../../../widgets/debug-panel';
 import { useTripKeepAwake } from '../../../features/keep-awake';
 import { SettingsRows, SettingsSheet } from '../../../widgets/settings';
@@ -321,8 +322,8 @@ const COMPACT_OVERLAP = 24;
 const SETTINGS_SHEET = 'settings';
 
 /**
- * One compact row (an iOS large title, collapsed): the screen label on the left, the connection
- * pill and the driver's avatar on the right. 96 px plus the safe area, including the panel overlap.
+ * Two rows. Row 1: the connection pill, then the theme button and the driver's avatar on the right.
+ * Row 2: the screen title on its own, so it never competes with them for width (360 px phones).
  */
 function CompactHeader({ title, driverName }: { title: string; driverName: string }) {
   const { colors } = useTheme();
@@ -352,11 +353,10 @@ function CompactHeader({ title, driverName }: { title: string; driverName: strin
       }}
     >
       <OfflineShade />
-      <View style={styles.headerRow}>
-        <Txt color={colors.onHeader} accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>
-          {title}
-        </Txt>
+      <View style={styles.headerBar}>
         <ConnectionPill />
+        <View style={styles.headerSpacer} />
+        <ThemeToggleButton />
         <Pressable
           onPress={openSettings}
           accessibilityRole="button"
@@ -370,6 +370,9 @@ function CompactHeader({ title, driverName }: { title: string; driverName: strin
           </Txt>
         </Pressable>
       </View>
+      <Txt color={colors.onHeader} accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>
+        {title}
+      </Txt>
     </View>
   );
 }
@@ -403,25 +406,27 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
-  headerRow: {
+  headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space[3],
-    height: 40,
+    gap: space[2],
+    height: 44,
     paddingHorizontal: space[5],
     marginTop: space[2],
   },
+  headerSpacer: { flex: 1 },
   headerTitle: {
-    flex: 1,
     fontFamily: fonts[800],
-    fontSize: 22,
-    lineHeight: 28,
-    letterSpacing: -0.3,
+    fontSize: 30,
+    lineHeight: 34,
+    letterSpacing: -0.6,
+    paddingHorizontal: space[5],
+    marginTop: space[3],
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.16)',

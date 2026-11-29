@@ -8,11 +8,14 @@ export function Segmented<T extends string>({
   value,
   onChange,
   label,
+  stretch = false,
 }: {
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
+  /** Fill the row with equal segments (a sheet's main control), instead of hugging the labels. */
+  stretch?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -27,6 +30,7 @@ export function Segmented<T extends string>({
             accessibilityState={{ selected: on }}
             style={[
               styles.segmentItem,
+              stretch && styles.segmentItemStretch,
               on && {
                 backgroundColor: colors.surface,
                 boxShadow: '0px 1px 3px rgba(0,0,0,0.15)',
@@ -51,4 +55,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  segmentItemStretch: { flex: 1, minHeight: 52 },
 });

@@ -22,6 +22,7 @@ import { queryClient } from '../shared/api/queryClient';
 import { SheetHost } from '../shared/ui/SheetHost';
 import { AppErrorBoundary } from '../shared/ui/states';
 import { ThemeProvider, useTheme } from '../shared/ui/theme';
+import { ThemeTransitionProvider } from '../shared/ui/ThemeTransition';
 import { installPointerCaptureGuard } from '../shared/lib/webPointerCapture';
 
 installPointerCaptureGuard();
@@ -45,14 +46,17 @@ export default function RootLayout() {
         {/* A render crash anywhere below, providers included: the crash screen, never a red box. */}
         <AppErrorBoundary systemFont={!fontsLoaded}>
           <ThemeProvider>
-            {/* Server state cache (TanStack Query). Client state stays in its own stores. */}
-            <QueryClientProvider client={queryClient}>
-              <AuthProvider>
-                <Navigator fontsReady={fontsLoaded || !!fontError} />
-                {/* Simulated Face ID prompt: above every sheet and both navigation trees. */}
-                <FaceIdModal />
-              </AuthProvider>
-            </QueryClientProvider>
+            {/* The header's theme reveal: snapshots everything below and draws over it, sheets included. */}
+            <ThemeTransitionProvider>
+              {/* Server state cache (TanStack Query). Client state stays in its own stores. */}
+              <QueryClientProvider client={queryClient}>
+                <AuthProvider>
+                  <Navigator fontsReady={fontsLoaded || !!fontError} />
+                  {/* Simulated Face ID prompt: above every sheet and both navigation trees. */}
+                  <FaceIdModal />
+                </AuthProvider>
+              </QueryClientProvider>
+            </ThemeTransitionProvider>
           </ThemeProvider>
         </AppErrorBoundary>
       </SafeAreaProvider>

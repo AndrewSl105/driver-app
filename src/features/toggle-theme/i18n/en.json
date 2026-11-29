@@ -1,0 +1,15 @@
+{
+  "button": {
+    "toNight": "Switch to night theme",
+    "toDay": "Switch to day theme",
+    "hint": "Long-press for Auto, Day or Night",
+    "options": "Theme options"
+  },
+  "sheet": {
+    "title": "Theme",
+    "auto": "Auto",
+    "day": "Day",
+    "night": "Night",
+    "caption": "Auto follows the phone's setting."
+  }
+}

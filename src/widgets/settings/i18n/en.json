@@ -1,10 +1,4 @@
 {
-  "theme": {
-    "label": "Theme",
-    "auto": "Auto",
-    "day": "Day",
-    "night": "Night"
-  },
   "faceId": {
     "title": "Unlock with Face ID",
     "hint": "Simulated in this demo. Skips the password at the start of a shift",

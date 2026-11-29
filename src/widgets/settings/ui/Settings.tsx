@@ -5,32 +5,18 @@ import { useAuth } from '../../../entities/session';
 import { Button, Txt } from '../../../shared/ui/components';
 import { keepAwakeSetting, useKeepAwakeSetting } from '../../../features/keep-awake';
 import { useToast } from '../../../shared/ui/SheetHost';
-import { space, useTheme, type ThemePreference } from '../../../shared/ui/theme';
+import { space, useTheme } from '../../../shared/ui/theme';
 import { useSpeakReplies, voiceReplies } from '../../../features/voice-control';
-import { Segmented } from '../../../shared/ui/Segmented';
 import { t } from '../i18n';
 import { actionCopy } from '../../../shared/lib/copy';
 
-const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
-  { value: 'auto', label: t('theme.auto') },
-  { value: 'day', label: t('theme.day') },
-  { value: 'night', label: t('theme.night') },
-];
-
 /**
  * The driver's settings, in one order everywhere they appear (the avatar's sheet and the foot of the
- * list): theme, Face ID unlock, keep screen on, spoken voice replies.
+ * list): Face ID unlock, keep screen on, spoken voice replies. The theme lives in the header's button.
  */
 export function SettingsRows() {
-  const { colors, preference, setPreference } = useTheme();
   return (
     <>
-      <View style={styles.themeRow}>
-        <Txt variant="label" color={colors.inkMuted}>
-          {t('theme.label')}
-        </Txt>
-        <Segmented options={THEME_OPTIONS} value={preference} onChange={setPreference} label={t('theme.label')} />
-      </View>
       <FaceIdSetting />
       <KeepAwakeSetting />
       <SpeakRepliesSetting />
@@ -130,12 +116,6 @@ const styles = StyleSheet.create({
     gap: space[3],
     paddingHorizontal: space[5],
     paddingBottom: space[4],
-  },
-  themeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space[3],
   },
   switchRow: {
     flexDirection: 'row',

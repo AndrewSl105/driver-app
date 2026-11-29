@@ -41,5 +41,7 @@ export const haptics = {
   /** The simulated Face ID prompt: recognised / not recognised. */
   faceIdSuccess: () => run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
   faceIdFail: () => run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)),
+  /** The header's theme button: a tap, or the long-press that opens the theme sheet. */
+  themeToggle: () => run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
   loginFailed: () => run(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)),
 };
