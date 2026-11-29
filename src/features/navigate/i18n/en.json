@@ -1,0 +1,16 @@
+{
+  "apps": {
+    "google": "Google Maps",
+    "apple": "Apple Maps",
+    "waze": "Waze"
+  },
+  "button": {
+    "label": "Navigate",
+    "withIcon": "➤  {label}",
+    "hint": "Choose a maps app for directions to {place}",
+    "sheetA11y": "Directions to {place}"
+  },
+  "chooser": {
+    "title": "Directions"
+  }
+}

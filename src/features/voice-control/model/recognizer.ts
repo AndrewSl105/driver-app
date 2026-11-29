@@ -13,6 +13,7 @@
  *
  * No React or RN imports here; the picker UI subscribes through `phrasePicker`.
  */
+import { t } from '../i18n';
 
 export interface Recognizer {
   /** Begins "listening". */
@@ -28,21 +29,21 @@ const charDelay = () => 25 + Math.random() * 30;
 
 /** The demo phrases: the sheet picker and the debug tools show the same chips. */
 export const DEMO_PHRASES: readonly string[] = [
-  'I’ve arrived',
-  'Running about 10 minutes late',
-  'Stuck in traffic',
-  'What’s next?',
-  'We have a passenger issue',
-  'The bus broke down',
-  'Yes',
-  'No',
-  'Undo',
-  'Complete the trip',
-  'Call dispatch',
-  'я на місці',
-  'запізнююсь хвилин на п’ятнадцять',
-  'застрягли в заторі хвилин 20',
-  'Hmm, blue elephant',
+  t('demoPhrases.arrived'),
+  t('demoPhrases.late'),
+  t('demoPhrases.traffic'),
+  t('demoPhrases.next'),
+  t('demoPhrases.passenger'),
+  t('demoPhrases.breakdown'),
+  t('demoPhrases.yes'),
+  t('demoPhrases.no'),
+  t('demoPhrases.undo'),
+  t('demoPhrases.complete'),
+  t('demoPhrases.call'),
+  t('demoPhrases.ukArrived'),
+  t('demoPhrases.ukLate'),
+  t('demoPhrases.ukTraffic'),
+  t('demoPhrases.nonsense'),
 ];
 
 type Listener = () => void;

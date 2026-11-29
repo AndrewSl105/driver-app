@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { t } from '../i18n';
 import { durationMinutes, endDayOffset, formatDuration, formatRelativeStart, parseWallClock } from '../model/schedule';
 import { formatDurationCompact, splitPlace } from '../model/place';
 import { hasUnacknowledgedChange } from '../model/status';
@@ -40,7 +41,15 @@ export function CompactCard({ assignment: a, now, onPress }: { assignment: Assig
       onPressIn={() => scale.set(withTiming(0.98, { duration: motion.tap, easing: easing.out }))}
       onPressOut={() => scale.set(withTiming(1, { duration: motion.tap, easing: easing.out }))}
       accessibilityRole="button"
-      accessibilityLabel={`${changed ? 'Changed by dispatch. ' : ''}${start} ${a.start.place} to ${end}${plus ? ' next day' : ''} ${a.end.place}. ${a.passengers} passengers.`}
+      accessibilityLabel={t('compactCard.a11y', {
+        changed: changed ? t('compactCard.a11yChanged') : '',
+        start,
+        from: a.start.place,
+        end,
+        nextDay: plus ? t('compactCard.a11yNextDay') : '',
+        to: a.end.place,
+        n: a.passengers,
+      })}
     >
       <Animated.View
         style={[
@@ -55,16 +64,16 @@ export function CompactCard({ assignment: a, now, onPress }: { assignment: Assig
             <Text style={[styles.plate, { color: colors.inkMuted }]}>{a.bus.plate}</Text>
             {a.type === 'transfer' ? (
               <View style={[styles.badge, { backgroundColor: colors.accentSky }]}>
-                <Text style={[styles.badgeText, { color: onAccent }]}>TRANSFER</Text>
+                <Text style={[styles.badgeText, { color: onAccent }]}>{t('badge.transfer')}</Text>
               </View>
             ) : null}
             {changed ? (
               <View style={[styles.badge, { backgroundColor: colors.warn }]}>
-                <Text style={[styles.badgeText, { color: colors.onWarn }]}>CHANGED</Text>
+                <Text style={[styles.badgeText, { color: colors.onWarn }]}>{t('badge.changed')}</Text>
               </View>
             ) : null}
           </View>
-          <Text style={[styles.pax, { color: colors.inkMuted }]}>{a.passengers} pax</Text>
+          <Text style={[styles.pax, { color: colors.inkMuted }]}>{t('compactCard.pax', { n: a.passengers })}</Text>
         </View>
 
         <View style={styles.legs}>
@@ -81,7 +90,7 @@ export function CompactCard({ assignment: a, now, onPress }: { assignment: Assig
           <View style={[styles.end, { alignItems: 'flex-end' }]}>
             <Text style={[styles.time, { color: colors.ink }]}>
               {end}
-              {plus > 0 ? <Text style={[styles.plus, { color: colors.accentSky }]}> +{plus}</Text> : null}
+              {plus > 0 ? <Text style={[styles.plus, { color: colors.accentSky }]}>{t('compactCard.plusDays', { n: plus })}</Text> : null}
             </Text>
             <Text style={[styles.place, { color: colors.inkMuted, textAlign: 'right' }]} numberOfLines={1}>
               {to}
@@ -93,7 +102,7 @@ export function CompactCard({ assignment: a, now, onPress }: { assignment: Assig
           <StatusPill status={a.status} />
           {a.status === 'not_started' ? (
             <Txt variant="caption" color={late ? colors.danger : colors.inkMuted} style={styles.rel}>
-              {late ? `due ${rel}` : rel}
+              {late ? t('compactCard.due', { when: rel }) : rel}
             </Txt>
           ) : null}
         </View>

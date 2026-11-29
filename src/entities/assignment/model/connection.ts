@@ -1,4 +1,6 @@
+import { updatesCount } from '../../../shared/api/errors';
 import { SYNC_INTERVAL_MS } from '../../../shared/config/sync';
+import { t } from '../i18n';
 
 export { SYNC_INTERVAL_MS };
 
@@ -32,29 +34,35 @@ export function connectionState({ offline, outboxLength, lastSyncedAt, serverTro
   return 'live';
 }
 
-const updates = (n: number) => `${n} update${n === 1 ? '' : 's'}`;
-
 /** Local wall-clock "hh:mm" of the last sync. */
 export function formatSyncTime(iso: string): string {
-  const t = new Date(iso);
-  return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-export const CONNECTION_LABEL: Record<ConnectionState, string> = { live: 'Live', syncing: 'Syncing', offline: 'Offline' };
+export const CONNECTION_LABEL: Record<ConnectionState, string> = {
+  live: t('connection.label.live'),
+  syncing: t('connection.label.syncing'),
+  offline: t('connection.label.offline'),
+};
 
 /** Screen-reader label for the pill. */
 export function connectionA11yLabel(state: ConnectionState, outboxLength: number): string {
-  if (state === 'live') return 'Connection: live';
-  if (state === 'offline') return 'Connection: offline';
-  return outboxLength > 0 ? `Connection: syncing, ${updates(outboxLength)} pending` : 'Connection: syncing';
+  if (state === 'live') return t('connection.a11y.live');
+  if (state === 'offline') return t('connection.a11y.offline');
+  return outboxLength > 0
+    ? t('connection.a11y.syncingPending', { updates: updatesCount(outboxLength) })
+    : t('connection.a11y.syncing');
 }
 
 /** The toast shown when the pill is tapped. It's the only place the sync time appears. */
 export function connectionDetail(state: ConnectionState, { outboxLength, lastSyncedAt }: ConnectionInput): string {
-  const last = lastSyncedAt ? `last sync ${formatSyncTime(lastSyncedAt)}` : 'not synced yet';
+  const last = lastSyncedAt ? t('connection.lastSync', { time: formatSyncTime(lastSyncedAt) }) : t('connection.notSynced');
   if (state === 'offline') {
-    return outboxLength > 0 ? `Offline · ${updates(outboxLength)} saved on this phone` : 'Offline · showing saved schedule';
+    return outboxLength > 0
+      ? t('connection.offlineSaved', { updates: updatesCount(outboxLength) })
+      : t('connection.offlineShowing');
   }
-  if (state === 'live') return `Connected · ${last} · ${outboxLength} pending`;
-  return `Syncing · ${last} · ${outboxLength} pending`;
+  if (state === 'live') return t('connection.liveDetail', { last, n: outboxLength });
+  return t('connection.syncingDetail', { last, n: outboxLength });
 }

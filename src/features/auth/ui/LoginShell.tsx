@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BusMark } from '../../../shared/ui/icons/BusMark';
 import { fonts, PANEL_OVERLAP, radius, space, useTheme } from '../../../shared/ui/theme';
 import { iconSize } from '../lib/constants';
+import { t } from '../i18n';
 
 /**
  * The mark, a big greeting and one line under it. No fixed height: it hugs its content on an 8 px
@@ -14,11 +15,11 @@ function LoginHeader({ title, sub, compact }: { title: string; sub: string; comp
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: insets.top + space[2] }]}>
-      <View style={styles.markRow} accessible accessibilityLabel="Rukh for drivers">
+      <View style={styles.markRow} accessible accessibilityLabel={t('brand.a11yLabel')}>
         <View style={styles.markTile}>
           <BusMark size={iconSize.busMark} />
         </View>
-        <Text style={[styles.markText, { color: colors.onHeader }]}>Rukh · for drivers</Text>
+        <Text style={[styles.markText, { color: colors.onHeader }]}>{t('brand.mark')}</Text>
       </View>
       <Text style={[styles.greeting, compact && styles.greetingCompact, { color: colors.onHeader }]} accessibilityRole="header">
         {title}

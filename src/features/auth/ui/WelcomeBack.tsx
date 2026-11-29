@@ -7,6 +7,7 @@ import { authMotion, fonts, space, useTheme } from '../../../shared/ui/theme';
 import { iconSize, pressScale } from '../lib/constants';
 import { faceIdTint, firstName } from '../lib/helpers';
 import { LoginShell } from './LoginShell';
+import { t } from '../i18n';
 
 /** A locked session with Face ID on: who is signed in, and the (simulated) unlock, which opens by itself. */
 export function WelcomeBack({
@@ -38,12 +39,12 @@ export function WelcomeBack({
 
   return (
     <LoginShell
-      title="Welcome back"
-      sub="Your shift data is waiting."
+      title={t('welcome.title')}
+      sub={t('welcome.sub')}
       actions={
         <>
-          <GhostButton label="Use password instead" onPress={onUsePassword} />
-          <GhostButton label={`Not ${first}? Switch account`} onPress={onSwitch} color={colors.inkMuted} />
+          <GhostButton label={t('welcome.usePassword')} onPress={onUsePassword} />
+          <GhostButton label={t('welcome.switchAccount', { name: first })} onPress={onSwitch} color={colors.inkMuted} />
         </>
       }
     >
@@ -55,7 +56,7 @@ export function WelcomeBack({
         {identifier ? <Txt color={colors.inkMuted} style={styles.whoId}>{identifier}</Txt> : null}
       </Card>
 
-      <Pressable onPress={onUnlock} style={styles.bio} accessibilityRole="button" accessibilityLabel="Unlock with Face ID">
+      <Pressable onPress={onUnlock} style={styles.bio} accessibilityRole="button" accessibilityLabel={t('welcome.unlock')}>
         {({ pressed }) => (
           <>
             <View
@@ -67,7 +68,7 @@ export function WelcomeBack({
             >
               <FaceIdGlyph size={iconSize.faceIdLarge} color={faceIdTint(scheme, colors.brand)} />
             </View>
-            <Text style={[styles.bioLabel, { color: colors.ink }]}>Unlock with Face ID</Text>
+            <Text style={[styles.bioLabel, { color: colors.ink }]}>{t('welcome.unlock')}</Text>
           </>
         )}
       </Pressable>

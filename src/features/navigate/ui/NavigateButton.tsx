@@ -9,6 +9,7 @@ import { Button, Txt } from '../../../shared/ui/components';
 import { useSheet } from '../../../shared/ui/SheetHost';
 import { StateArt } from '../../../shared/ui/states';
 import { fonts, space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 const MAPS_APPS: MapsApp[] = Platform.OS === 'ios' ? ['apple', 'google', 'waze'] : ['google', 'waze'];
 
@@ -32,7 +33,7 @@ async function openMaps(url: string): Promise<void> {
  * If there's nowhere to navigate to, or the maps app doesn't open, the button turns into an inline card:
  * the address (selectable, to copy) and Call dispatch. Never a dead button.
  */
-export function NavigateButton({ place, location, label = 'Navigate' }: { place: string; location?: GeoPoint; label?: string }) {
+export function NavigateButton({ place, location, label = t('button.label') }: { place: string; location?: GeoPoint; label?: string }) {
   const sheet = useSheet();
   const [failed, setFailed] = useState(false);
   const id = `navigate:${place}`;
@@ -40,13 +41,13 @@ export function NavigateButton({ place, location, label = 'Navigate' }: { place:
   if (failed || nowhere) return <MapsUnavailable place={place} />;
   return (
     <Button
-      label={`➤  ${label}`}
+      label={t('button.withIcon', { label })}
       variant="outline"
-      accessibilityHint={`Choose a maps app for directions to ${place}`}
+      accessibilityHint={t('button.hint', { place })}
       onPress={() =>
         sheet.open({
           id,
-          accessibilityLabel: `Directions to ${place}`,
+          accessibilityLabel: t('button.sheetA11y', { place }),
           render: () => (
             <MapsChooser
               place={place}
@@ -100,7 +101,7 @@ function MapsChooser({ place, location, onPick }: { place: string; location?: Ge
   const { colors } = useTheme();
   return (
     <View style={{ gap: space[2] + 2 }}>
-      <Txt variant="title">Directions</Txt>
+      <Txt variant="title">{t('chooser.title')}</Txt>
       <Txt color={colors.inkMuted} style={{ marginBottom: space[2] }}>
         {place}
       </Txt>

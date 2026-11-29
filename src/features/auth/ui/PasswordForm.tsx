@@ -20,8 +20,9 @@ import { useShake } from '../../../shared/ui/useShake';
 import { DEMO_ACCOUNT, iconSize, pressScale } from '../lib/constants';
 import { announceLock, faceIdTint, greeting, lockedUntil as lockEnd } from '../lib/helpers';
 import { LoginShell } from './LoginShell';
+import { t } from '../i18n';
 
-const DISPATCH_RESET = `Ask dispatch to reset it: ${formatPhone(DISPATCH_FALLBACK_PHONE)}`;
+const DISPATCH_RESET = t('password.dispatchReset', { phone: formatPhone(DISPATCH_FALLBACK_PHONE) });
 
 /** The card grows or shrinks when the inline error line comes and goes. */
 const cardLayout = LinearTransition.duration(authMotion.cardResize);
@@ -71,7 +72,7 @@ export function PasswordForm({
     const id = identifier.trim();
     const idProblem = validateIdentifier(id);
     if (idProblem) return fail(idProblem, 'id');
-    if (!password) return fail('Enter your password.', 'pw');
+    if (!password) return fail(t('password.enterPassword'), 'pw');
     await signInWith(id, password);
   };
 
@@ -115,7 +116,7 @@ export function PasswordForm({
         setPassword('');
         await signInWith(DEMO_ACCOUNT.identifier, DEMO_ACCOUNT.password);
       } else if (r.error !== 'cancelled') {
-        fail('Face ID didn’t recognise you. Enter your password.', 'pw');
+        fail(t('password.faceIdMissed'), 'pw');
         passwordRef.current?.focus();
       }
     } finally {
@@ -142,13 +143,13 @@ export function PasswordForm({
   return (
     <LoginShell
       title={greeting()}
-      sub="Sign in to see today's jobs."
+      sub={t('password.sub')}
       actions={
         <>
           <LoginButton phase={phase} onPress={submit} brand={colors.brand} success={colors.success} />
-          <GhostButton label="Use demo account" onPress={fillDemo} accessibilityHint="Fills in the demo phone/email and password" />
+          <GhostButton label={t('password.useDemo')} onPress={fillDemo} accessibilityHint={t('password.useDemoHint')} />
           <Text style={[styles.hint, { color: colors.inkMuted }]}>
-            Demo: {DEMO_ACCOUNT.identifier} · {DEMO_ACCOUNT.password}
+            {t('password.demoLine', DEMO_ACCOUNT)}
           </Text>
         </>
       }
@@ -157,7 +158,7 @@ export function PasswordForm({
         <Animated.View layout={cardLayout} style={[styles.card, { backgroundColor: colors.surface }, cardChrome(colors, scheme)]}>
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.inkMuted }]} nativeID="id-label">
-              Phone or email
+              {t('password.idLabel')}
             </Text>
             <TextInput
               value={identifier}
@@ -167,7 +168,7 @@ export function PasswordForm({
               }}
               onFocus={() => setFocused('id')}
               onBlur={() => setFocused(null)}
-              placeholder="+49 151 … or name@company.com"
+              placeholder={t('password.idPlaceholder')}
               placeholderTextColor={colors.inkMuted}
               autoCapitalize="none"
               autoCorrect={false}
@@ -178,7 +179,7 @@ export function PasswordForm({
               submitBehavior="submit"
               onSubmitEditing={() => passwordRef.current?.focus()}
               style={input('id')}
-              accessibilityLabel="Phone number or email"
+              accessibilityLabel={t('password.idA11yLabel')}
               accessibilityLabelledBy="id-label"
             />
           </View>
@@ -186,15 +187,15 @@ export function PasswordForm({
           <View style={[styles.field, { marginTop: space[4] }]}>
             <View style={styles.labelRow}>
               <Text style={[styles.label, { color: colors.inkMuted }]} nativeID="pw-label">
-                Password
+                {t('password.pwLabel')}
               </Text>
               <Pressable
                 onPress={() => toast({ text: DISPATCH_RESET })}
                 style={styles.forgot}
                 accessibilityRole="button"
-                accessibilityHint="Shows who can reset your password"
+                accessibilityHint={t('password.forgotHint')}
               >
-                <Text style={[styles.forgotText, { color: colors.accentSky }]}>Forgot password?</Text>
+                <Text style={[styles.forgotText, { color: colors.accentSky }]}>{t('password.forgot')}</Text>
               </Pressable>
             </View>
             <View>
@@ -207,7 +208,7 @@ export function PasswordForm({
                 }}
                 onFocus={() => setFocused('pw')}
                 onBlur={() => setFocused(null)}
-                placeholder="Password"
+                placeholder={t('password.pwPlaceholder')}
                 placeholderTextColor={colors.inkMuted}
                 secureTextEntry={!reveal}
                 autoCapitalize="none"
@@ -217,14 +218,14 @@ export function PasswordForm({
                 returnKeyType="go"
                 onSubmitEditing={submit}
                 style={input('pw')}
-                accessibilityLabel="Password"
+                accessibilityLabel={t('password.pwLabel')}
                 accessibilityLabelledBy="pw-label"
               />
               <Pressable
                 onPress={() => setReveal((r) => !r)}
                 style={styles.eye}
                 accessibilityRole="button"
-                accessibilityLabel={reveal ? 'Hide password' : 'Show password'}
+                accessibilityLabel={reveal ? t('password.hide') : t('password.show')}
                 hitSlop={4}
               >
                 <EyeIcon color={colors.inkMuted} off={reveal} />
@@ -248,8 +249,8 @@ export function PasswordForm({
         disabled={phase !== 'idle'}
         style={styles.faceBtn}
         accessibilityRole="button"
-        accessibilityLabel="Sign in with Face ID"
-        accessibilityHint="Demo: scans your face, then signs in to the demo account"
+        accessibilityLabel={t('password.faceIdButton')}
+        accessibilityHint={t('password.faceIdButtonHint')}
         accessibilityState={{ disabled: phase !== 'idle' }}
       >
         {({ pressed }) => (
@@ -263,7 +264,7 @@ export function PasswordForm({
             >
               <FaceIdGlyph size={iconSize.faceIdButton} color={faceIdTint(scheme, colors.brand)} />
             </View>
-            <Text style={[styles.faceLabel, { color: colors.ink }]}>Sign in with Face ID</Text>
+            <Text style={[styles.faceLabel, { color: colors.ink }]}>{t('password.faceIdButton')}</Text>
           </>
         )}
       </Pressable>
@@ -280,7 +281,7 @@ function LoginPaused({ until, onDone }: { until: number; onDone: () => void }) {
   const m = userMessage('rate_limited', { what: 'sign-in', lockFor: formatMmSs(left) });
   useCountdownAnnouncements(until, left, announceLock, emptyCopy.signInAgainAvailable);
   return (
-    <LoginShell title={greeting()} sub="Sign in to see today's jobs." actions={null}>
+    <LoginShell title={greeting()} sub={t('password.sub')} actions={null}>
       <ErrorScreen
         icon="lock"
         tone="danger"
@@ -297,7 +298,7 @@ function LoginPaused({ until, onDone }: { until: number; onDone: () => void }) {
 function LoginButton({ phase, onPress, brand, success }: { phase: SubmitPhase; onPress: () => void; brand: string; success: string }) {
   const scale = useSharedValue(1);
   const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
-  const label = phase === 'done' ? '✓ Signed in' : 'Log in';
+  const label = phase === 'done' ? t('password.signedIn') : t('password.logIn');
   return (
     <Pressable
       onPress={onPress}
@@ -305,7 +306,7 @@ function LoginButton({ phase, onPress, brand, success }: { phase: SubmitPhase; o
       onPressIn={() => scale.set(withTiming(pressScale.primary, { duration: motion.tap, easing: easing.out }))}
       onPressOut={() => scale.set(withTiming(1, { duration: motion.tap, easing: easing.out }))}
       accessibilityRole="button"
-      accessibilityLabel={phase === 'busy' ? 'Signing in' : label}
+      accessibilityLabel={phase === 'busy' ? t('password.signingIn') : label}
       accessibilityState={{ busy: phase === 'busy', disabled: phase !== 'idle' }}
     >
       <Animated.View style={[styles.primary, { backgroundColor: phase === 'done' ? success : brand }, pressStyle]}>

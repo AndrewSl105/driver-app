@@ -4,19 +4,27 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSprin
 import { type Assignment, completionDelayMinutes, formatClockAt, formatPunctuality, parseWallClock, punctuality, stopDelayMinutes } from '../../../entities/assignment/core';
 import { Txt } from '../../../shared/ui/components';
 import { completedFold } from '../../../entities/assignment';
+import { plural } from '../../../shared/lib/i18n';
 import { easing, fonts, functional, handover, space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 /** Open/closed per day, in memory: the next day (or the next app start) begins collapsed. */
 const openDays = new Map<string, boolean>();
 
 /** "50 of 50 on board · on time": the facts of a finished job, which is what dispatch asks about. */
 export function completedFacts(a: Assignment): { text: string; late: boolean } {
-  const onBoard = a.boarded !== undefined ? `${a.boarded} of ${a.passengers} on board` : `${a.passengers} expected`;
+  const onBoard =
+    a.boarded !== undefined
+      ? t('facts.onBoard', { boarded: a.boarded, passengers: a.passengers })
+      : t('facts.expected', { passengers: a.passengers });
   const lastIdx = a.itinerary.length - 1;
   const delay = (lastIdx >= 0 ? stopDelayMinutes(a, lastIdx) : null) ?? completionDelayMinutes(a);
   if (delay === null) return { text: onBoard, late: false };
   const p = punctuality(delay);
-  return { text: `${onBoard} · ${p.kind === 'on_time' ? 'on time' : formatPunctuality(p)}`, late: p.kind === 'late' };
+  return {
+    text: t('facts.withPunctuality', { onBoard, punctuality: p.kind === 'on_time' ? t('facts.onTime') : formatPunctuality(p) }),
+    late: p.kind === 'late',
+  };
 }
 
 const short = (place: string) => place.split(', ')[0];
@@ -27,7 +35,7 @@ function actualTimes(a: Assignment): string {
   const ev = (s: string) => [...(a.statusHistory ?? [])].reverse().find((e) => e.status === s)?.at;
   const from = ev('in_progress') ?? a.start.time;
   const to = ev('completed') ?? a.end.time;
-  return `${formatClockAt(from, offset)} → ${formatClockAt(to, offset)}`;
+  return t('facts.times', { from: formatClockAt(from, offset), to: formatClockAt(to, offset) });
 }
 
 /** "✓ Completed (n) ▾". Collapsed by default; expands in place. */
@@ -70,15 +78,15 @@ export function CompletedFold({ dayKey, jobs, onOpenJob }: { dayKey: string; job
         onPress={toggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${jobs.length} completed job${jobs.length === 1 ? '' : 's'}`}
-        accessibilityHint={open ? 'Hides completed jobs' : 'Shows completed jobs'}
+        accessibilityLabel={t(`fold.a11yLabel${plural(jobs.length)}`, { n: jobs.length })}
+        accessibilityHint={open ? t('fold.hide') : t('fold.show')}
         style={({ pressed }) => [styles.row, { backgroundColor: colors.surface2 }, pressed && { opacity: 0.85 }]}
       >
         <View style={[styles.check, { backgroundColor: colors.success }]}>
           <Text style={[styles.checkText, { color: colors.surface }]}>✓</Text>
         </View>
         <Txt variant="bodyLg" style={{ flex: 1, fontFamily: fonts[700] }}>
-          Completed
+          {t('fold.title')}
         </Txt>
         <Animated.View style={[styles.count, { backgroundColor: colors.surface }, countStyle]}>
           <Text style={[styles.countText, { color: colors.ink }]}>{jobs.length}</Text>
@@ -95,7 +103,7 @@ export function CompletedFold({ dayKey, jobs, onOpenJob }: { dayKey: string; job
                 key={a.id}
                 onPress={() => onOpenJob(a.id)}
                 accessibilityRole="button"
-                accessibilityLabel={`Completed: ${short(a.start.place)} to ${short(a.end.place)}, ${actualTimes(a)}. ${f.text}`}
+                accessibilityLabel={t('card.a11yLabel', { from: short(a.start.place), to: short(a.end.place), times: actualTimes(a), facts: f.text })}
                 style={[
                   styles.card,
                   { backgroundColor: colors.surface },
@@ -111,7 +119,7 @@ export function CompletedFold({ dayKey, jobs, onOpenJob }: { dayKey: string; job
                   </Text>
                 </View>
                 <Txt style={{ fontFamily: fonts[600], marginTop: space[1] }} numberOfLines={1}>
-                  {short(a.start.place)} → {short(a.end.place)}
+                  {t('card.route', { from: short(a.start.place), to: short(a.end.place) })}
                 </Txt>
                 <Txt variant="caption" color={f.late ? colors.danger : colors.success} style={styles.fact}>
                   {f.text}

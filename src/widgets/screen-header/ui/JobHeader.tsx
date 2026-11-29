@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { OfflineShade } from './OfflineShade';
 import { useToast } from '../../../shared/ui/SheetHost';
+import { strings } from '../../../shared/i18n';
 import { fonts, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 /** How far the job screen's content panel overlaps this header. */
 export const JOB_PANEL_OVERLAP = 24;
@@ -56,7 +58,7 @@ function BackButton() {
       onPressOut={() => press(0)}
       hitSlop={8}
       accessibilityRole="button"
-      accessibilityLabel="Back to my assignments"
+      accessibilityLabel={strings.actions.backToList}
     >
       <Animated.View style={[styles.button, style]}>
         <ChevronLeft />
@@ -70,10 +72,10 @@ function AwakeHint() {
   const toast = useToast();
   return (
     <Pressable
-      onPress={() => toast({ text: 'Screen stays on while this trip is underway · Turn off in Settings' })}
+      onPress={() => toast({ text: t('jobHeader.awakeToast') })}
       hitSlop={14}
       accessibilityRole="button"
-      accessibilityLabel="Screen stays on during this trip"
+      accessibilityLabel={t('jobHeader.awakeA11yLabel')}
       style={styles.awake}
     >
       <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">

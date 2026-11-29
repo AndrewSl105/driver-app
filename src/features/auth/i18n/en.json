@@ -1,0 +1,60 @@
+{
+  "greeting": {
+    "morning": "Good morning",
+    "afternoon": "Good afternoon",
+    "evening": "Good evening"
+  },
+  "brand": {
+    "a11yLabel": "Rukh for drivers",
+    "mark": "Rukh · for drivers"
+  },
+  "password": {
+    "sub": "Sign in to see today's jobs.",
+    "idLabel": "Phone or email",
+    "idPlaceholder": "+49 151 … or name@company.com",
+    "idA11yLabel": "Phone number or email",
+    "pwLabel": "Password",
+    "pwPlaceholder": "Password",
+    "forgot": "Forgot password?",
+    "forgotHint": "Shows who can reset your password",
+    "dispatchReset": "Ask dispatch to reset it: {phone}",
+    "show": "Show password",
+    "hide": "Hide password",
+    "enterPassword": "Enter your password.",
+    "faceIdMissed": "Face ID didn’t recognise you. Enter your password.",
+    "logIn": "Log in",
+    "signedIn": "✓ Signed in",
+    "signingIn": "Signing in",
+    "useDemo": "Use demo account",
+    "useDemoHint": "Fills in the demo phone/email and password",
+    "demoLine": "Demo: {identifier} · {password}",
+    "faceIdButton": "Sign in with Face ID",
+    "faceIdButtonHint": "Demo: scans your face, then signs in to the demo account",
+    "lockAnnounce": "{title}. {body}"
+  },
+  "welcome": {
+    "title": "Welcome back",
+    "sub": "Your shift data is waiting.",
+    "usePassword": "Use password instead",
+    "switchAccount": "Not {name}? Switch account",
+    "unlock": "Unlock with Face ID"
+  },
+  "faceIdPrompt": {
+    "scanning": "Face ID",
+    "failed": "Face not recognised",
+    "lockout": "Too many attempts",
+    "simulated": "Simulated",
+    "a11yLabel": "{caption}. Simulated.",
+    "cancel": "Cancel Face ID",
+    "retry": "Try Face ID again",
+    "usePassword": "Use password"
+  },
+  "offer": {
+    "title": "Unlock with Face ID next time?",
+    "body": "Skip the password at the start of every shift. You can turn this off in Settings.",
+    "enable": "Use Face ID",
+    "later": "Not now",
+    "enabled": "Face ID unlock is on",
+    "unlocked": "Unlocked"
+  }
+}

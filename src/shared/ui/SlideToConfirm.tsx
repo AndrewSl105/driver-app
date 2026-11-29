@@ -21,6 +21,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { haptics } from '../lib/haptics';
 import { BUS_TAILPIPE, BUS_VIEWBOX, BusSideIcon } from './icons/BusSideIcon';
 import { easing, fonts, functional, motion, radius, size, space, useTheme } from './theme';
+import { t } from '../i18n';
 
 const THUMB = 60;
 const INSET = (size.tapPrimary - THUMB) / 2;
@@ -286,8 +287,8 @@ export function SlideToConfirm({
   const a11y = {
     accessible: true,
     accessibilityRole: 'adjustable' as const,
-    accessibilityLabel: blockedReason && !done ? blockedReason : done ? `${shownConfirmed}, confirmed` : `Slide to confirm: ${label}`,
-    accessibilityHint: blockedReason || done ? undefined : 'Double-tap to confirm',
+    accessibilityLabel: blockedReason && !done ? blockedReason : done ? t('slide.a11yDone', { label: shownConfirmed }) : t('slide.a11yLabel', { label }),
+    accessibilityHint: blockedReason || done ? undefined : t('slide.a11yHint'),
     accessibilityState: { disabled: !!blockedReason },
     accessibilityActions: blockedReason ? [] : [{ name: 'activate' as const }],
     onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => {
@@ -304,7 +305,7 @@ export function SlideToConfirm({
     );
   }
 
-  const text = done ? `${shownConfirmed} ✓` : `Slide · ${label}`;
+  const text = done ? t('slide.done', { label: shownConfirmed }) : t('slide.label', { label });
   const labelLayer = (color: string) => (
     <>
       <Text style={[styles.label, { color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>

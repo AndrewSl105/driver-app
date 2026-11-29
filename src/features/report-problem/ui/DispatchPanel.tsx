@@ -5,10 +5,11 @@ import { useAssignmentActions } from '../../../entities/assignment';
 import { BreakdownSlide } from './BreakdownSlide';
 import { CallRow } from '../../../shared/ui/CallRow';
 import { haptics } from '../../../shared/lib/haptics';
-import { REPORT_SHEET_ID, REPORT_TITLE, ReportSheet } from './ReportPopup';
+import { REPORT_SHEET_ID, ReportSheet, reportTitle } from './ReportPopup';
 import { ReportTile } from './ReportTile';
 import { useSheet, useToast } from '../../../shared/ui/SheetHost';
 import { space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 const TILES: ReportCode[] = ['delay_10', 'traffic', 'passenger_issue'];
 
@@ -55,7 +56,7 @@ export function DispatchPanel({
     // One report sheet at a time: a newer report replaces the open one (keyed, so it starts fresh).
     sheet.open({
       id: REPORT_SHEET_ID,
-      accessibilityLabel: `${REPORT_TITLE[code]} reported`,
+      accessibilityLabel: t('sheet.a11yLabel', { title: reportTitle(code) }),
       render: () => (
         <ReportSheet
           key={reportId}
@@ -78,7 +79,7 @@ export function DispatchPanel({
       sheetReportId.current = null;
       sheet.close(REPORT_SHEET_ID);
     }
-    toast({ text: `${REPORT_TITLE[code]} · report withdrawn` });
+    toast({ text: t('panel.withdrawn', { title: reportTitle(code) }) });
   };
 
   const reportBreakdown = () => {
@@ -98,7 +99,7 @@ export function DispatchPanel({
           <ReportTile
             key={code}
             code={code}
-            label={REPORT_TITLE[code]}
+            label={reportTitle(code)}
             active={!!activeReport(code)}
             animate={animate && !disabled}
             disabled={disabled}

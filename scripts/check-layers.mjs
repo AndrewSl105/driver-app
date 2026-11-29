@@ -18,7 +18,12 @@ const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => {
   return e.isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(e.name) ? [p] : [];
 });
 const files = walk(src);
-const known = new Set(files);
+// Text lives in per-slice JSON (i18n/en.json): importable, but not scanned for imports.
+const walkJson = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+  const p = path.join(d, e.name);
+  return e.isDirectory() ? walkJson(p) : e.name.endsWith('.json') ? [p] : [];
+});
+const known = new Set([...files, ...walkJson(src)]);
 const resolve = (from, spec) => {
   const base = path.resolve(path.dirname(from), spec);
   for (const ext of ['', '.ts', '.tsx', '/index.ts', '/index.tsx']) if (known.has(base + ext)) return base + ext;

@@ -4,9 +4,10 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSeque
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { fonts, functional, motion, space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 /** Rotating examples under "Say a command". */
-const EXAMPLES = ['“Arrived”', '“Running 10 min late”', '“What’s next?”'] as const;
+const EXAMPLES = [t('bar.examples.arrived'), t('bar.examples.late'), t('bar.examples.next')];
 const EXAMPLE_EVERY_MS = 3000;
 /** Bar height before onLayout reports the real one: 12 + 60 + 12, plus the safe area. */
 export const VOICE_BAR_ESTIMATE = space[3] * 2 + 60;
@@ -45,8 +46,8 @@ export function VoiceButton({ onPress }: { onPress: () => void }) {
       onPressIn={() => press(0.98)}
       onPressOut={() => press(1)}
       accessibilityRole="button"
-      accessibilityLabel="Voice command"
-      accessibilityHint="Opens the microphone"
+      accessibilityLabel={t('bar.a11yLabel')}
+      accessibilityHint={t('bar.a11yHint')}
     >
       <Animated.View
         style={[
@@ -61,7 +62,7 @@ export function VoiceButton({ onPress }: { onPress: () => void }) {
         </View>
         <View style={styles.texts}>
           <Text style={[styles.label, { color: colors.ink }]} numberOfLines={1} maxFontSizeMultiplier={TEXT_MAX_SCALE}>
-            Say a command
+            {t('bar.label')}
           </Text>
           <RotatingExample color={colors.inkMuted} />
         </View>

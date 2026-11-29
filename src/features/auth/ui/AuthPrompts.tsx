@@ -8,6 +8,7 @@ import { useSheet, useToast } from '../../../shared/ui/SheetHost';
 import { fonts, space, useTheme } from '../../../shared/ui/theme';
 import { iconSize } from '../lib/constants';
 import { faceIdTint } from '../lib/helpers';
+import { t } from '../i18n';
 
 const OFFER_ID = 'face-id-offer';
 
@@ -26,7 +27,7 @@ export function AuthPrompts() {
     if (!postLogin) return;
     consumePostLogin();
     if (postLogin === 'unlocked') {
-      toast({ text: 'Unlocked' });
+      toast({ text: t('offer.unlocked') });
       return;
     }
     if (!account) return;
@@ -36,13 +37,13 @@ export function AuthPrompts() {
     markBiometricOffered();
     open({
       id: OFFER_ID,
-      accessibilityLabel: 'Unlock with Face ID next time?',
+      accessibilityLabel: t('offer.title'),
       render: () => (
         <FaceIdOffer
           onEnable={() => {
             setBiometricEnabled(true);
             close(OFFER_ID);
-            toast({ text: 'Face ID unlock is on' });
+            toast({ text: t('offer.enabled') });
           }}
           onLater={() => close(OFFER_ID)}
         />
@@ -61,13 +62,13 @@ function FaceIdOffer({ onEnable, onLater }: { onEnable: () => void; onLater: () 
         <FaceIdGlyph size={iconSize.faceIdOffer} color={faceIdTint(scheme, colors.brand)} />
       </View>
       <Txt variant="title" accessibilityRole="header" style={styles.title}>
-        Unlock with Face ID next time?
+        {t('offer.title')}
       </Txt>
       <Txt color={colors.inkMuted} style={styles.body}>
-        Skip the password at the start of every shift. You can turn this off in Settings.
+        {t('offer.body')}
       </Txt>
-      <Button label="Use Face ID" onPress={onEnable} style={styles.full} />
-      <GhostButton label="Not now" onPress={onLater} />
+      <Button label={t('offer.enable')} onPress={onEnable} style={styles.full} />
+      <GhostButton label={t('offer.later')} onPress={onLater} />
     </View>
   );
 }

@@ -19,6 +19,7 @@ import { PulseRing } from '../../../shared/ui/components';
 import { CountdownRing } from '../../../shared/ui/CountdownRing';
 import { haptics } from '../../../shared/lib/haptics';
 import { easing, fonts, functional, motion, space, tripMotion, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 /**
  * Zone 1, "Now": the next stop and the one primary action on the screen.
@@ -133,11 +134,13 @@ export function NowCard({
   const planned = plannedStopTimes(a);
   const mins = Math.round((planned[shown] - now) / 60_000);
   let due: { text: string; color: string };
-  if (confirm) due = { text: `Checked in · ${formatClockAt(confirm.at, offset)}`, color: colors.success };
-  else if (allDone && stop?.passedAt) due = { text: `Reached · ${formatClockAt(stop.passedAt, offset)}`, color: colors.success };
-  else if (mins > 1) due = { text: `in ${formatDuration(mins)}`, color: colors.inkMuted };
-  else if (mins >= -1) due = { text: 'Due now', color: colors.ink };
-  else due = { text: `Due ${formatDuration(-mins)} ago`, color: colors.danger };
+  if (confirm) due = { text: t('due.checkedIn', { time: formatClockAt(confirm.at, offset) }), color: colors.success };
+  else if (allDone && stop?.passedAt) due = { text: t('due.reached', { time: formatClockAt(stop.passedAt, offset) }), color: colors.success };
+  else if (mins > 1) due = { text: t('due.in', { duration: formatDuration(mins) }), color: colors.inkMuted };
+  else if (mins >= -1) due = { text: t('due.now'), color: colors.ink };
+  else due = { text: t('due.ago', { duration: formatDuration(-mins) }), color: colors.danger };
+  // As the template literals printed it: "undefined" if the stop were ever missing.
+  const stopName = String(stop?.stop);
 
   const onSuccess = scheme === 'day' ? '#ffffff' : colors.onWarn;
 
@@ -152,10 +155,10 @@ export function NowCard({
       <Animated.View style={blockStyle}>
         <View style={styles.labels}>
           <Text style={[styles.zoneLabel, { color: colors.inkMuted }]}>
-            {allDone ? 'All stops done' : shown === lastIdx ? 'Drop-off' : 'Next stop'}
+            {allDone ? t('zone.allDone') : shown === lastIdx ? t('zone.dropOff') : t('zone.next')}
           </Text>
           <Text style={[styles.count, { color: colors.inkMuted }]}>
-            Stop {shown + 1} of {a.itinerary.length}
+            {t('count', { n: shown + 1, total: a.itinerary.length })}
           </Text>
         </View>
         <View style={styles.stop}>
@@ -178,7 +181,7 @@ export function NowCard({
           onPress={checkIn}
           disabled={!!confirm}
           accessibilityRole="button"
-          accessibilityLabel={confirm ? `Checked in at ${stop?.stop}` : `Check in at ${stop?.stop}`}
+          accessibilityLabel={confirm ? t('checkIn.a11yDone', { stop: stopName }) : t('checkIn.a11y', { stop: stopName })}
           style={({ pressed }) => [
             styles.primary,
             { backgroundColor: confirm ? colors.success : colors.brand },
@@ -187,13 +190,13 @@ export function NowCard({
         >
           {confirm ? <DrawnCheck color={onSuccess} /> : <MaterialCommunityIcons name="map-marker-outline" size={24} color={colors.onBrand} />}
           <Text style={[styles.primaryText, { color: confirm ? onSuccess : colors.onBrand }]} numberOfLines={1}>
-            {confirm ? `Checked in · ${formatClockAt(confirm.at, offset)}` : `Check in · ${stop?.stop}`}
+            {confirm ? t('due.checkedIn', { time: formatClockAt(confirm.at, offset) }) : t('checkIn.label', { stop: stopName })}
           </Text>
         </Pressable>
       )}
 
       {undo ? (
-        <Pressable onPress={undoCheckIn} accessibilityRole="button" accessibilityLabel="Undo check-in" hitSlop={8} style={styles.undo}>
+        <Pressable onPress={undoCheckIn} accessibilityRole="button" accessibilityLabel={t('undo.a11y')} hitSlop={8} style={styles.undo}>
           <CountdownRing
             key={undo.key}
             durationMs={tripMotion.undoWindow}
@@ -202,7 +205,7 @@ export function NowCard({
             track={colors.line}
             onEnd={() => setUndo((u) => (u?.key === undo.key ? null : u))}
           />
-          <Text style={[styles.undoText, { color: colors.ink }]}>↺ Undo check-in</Text>
+          <Text style={[styles.undoText, { color: colors.ink }]}>{t('undo.label')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -226,7 +229,7 @@ function MiniRoute({ a, currentIndex }: { a: Assignment; currentIndex: number })
   const fillStyle = useAnimatedStyle(() => ({ width: fill.get() * span }));
 
   return (
-    <View style={styles.route} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityLabel={`${passed} of ${n} stops passed`}>
+    <View style={styles.route} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityLabel={t('route.a11y', { passed, total: n })}>
       <View style={[styles.track, { backgroundColor: colors.line, left: NODE / 2, right: NODE / 2 }]} />
       <Animated.View style={[styles.track, { backgroundColor: colors.status.in_progress, left: NODE / 2 }, fillStyle]} />
       {w > 0
@@ -338,14 +341,14 @@ function HoldBar({ onComplete }: { onComplete: () => void }) {
         onLayout={(e) => setW(e.nativeEvent.layout.width)}
         accessible
         accessibilityRole="button"
-        accessibilityLabel="Complete trip"
-        accessibilityHint="Press and hold. This can't be undone."
+        accessibilityLabel={t('hold.a11y')}
+        accessibilityHint={t('hold.hint')}
         accessibilityActions={[{ name: 'activate' }]}
         onAccessibilityAction={(e) => e.nativeEvent.actionName === 'activate' && act()}
       >
         <Animated.View pointerEvents="none" style={[styles.holdFill, { backgroundColor: colors.success }, fillStyle]} />
         <Text pointerEvents="none" style={[styles.holdText, { color: over ? onFill : colors.ink }]}>
-          Hold to complete trip · 1.2 s
+          {t('hold.label')}
         </Text>
       </View>
     </GestureDetector>
@@ -368,22 +371,22 @@ function CompletedState({ a, offset }: { a: Assignment; offset: number }) {
   const p = delay === null ? null : punctuality(delay);
   const facts = [
     done ? formatClockAt(done.at, offset) : null,
-    `${a.boarded ?? a.passengers} passengers`,
-    p ? (p.kind === 'on_time' ? 'on time' : formatPunctuality(p)) : null,
+    t('completed.passengers', { n: a.boarded ?? a.passengers }),
+    p ? (p.kind === 'on_time' ? t('completed.onTime') : formatPunctuality(p)) : null,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(t('completed.separator'));
 
   return (
     <View
       style={[styles.card, styles.completed, { backgroundColor: colors.surface, borderColor: colors.success }]}
       accessibilityRole="alert"
-      accessibilityLabel={`Trip completed. ${facts}`}
+      accessibilityLabel={t('completed.a11y', { facts })}
     >
       <Animated.View style={[styles.disc, { backgroundColor: colors.success }, popStyle]}>
         <Text style={[styles.discCheck, { color: scheme === 'day' ? '#ffffff' : colors.onWarn }]}>✓</Text>
       </Animated.View>
-      <Text style={[styles.completedTitle, { color: colors.ink }]}>Trip completed</Text>
+      <Text style={[styles.completedTitle, { color: colors.ink }]}>{t('completed.title')}</Text>
       <Text style={[styles.completedFacts, { color: p?.kind === 'late' ? colors.danger : colors.inkMuted }]}>{facts}</Text>
     </View>
   );

@@ -11,6 +11,7 @@ import { authMotion, fonts, functional, hudSpring, palettes, radius, space } fro
 import { useShake } from '../../../shared/ui/useShake';
 import { iconSize } from '../lib/constants';
 import { faceIdCaption } from '../lib/helpers';
+import { t } from '../i18n';
 
 /** The debug tools read and set the simulated outcome of the next scan through this. */
 export function useFaceIdPrompt() {
@@ -152,17 +153,17 @@ export function FaceIdModal() {
         onPress={cancel}
         accessible={phase === 'scanning'}
         accessibilityRole="button"
-        accessibilityLabel="Cancel Face ID"
+        accessibilityLabel={t('faceIdPrompt.cancel')}
       />
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: FAIL_DIM }, dimStyle]} pointerEvents="none" />
       <View style={styles.center} pointerEvents="none">
         <Animated.View style={shakeStyle}>
-          <Animated.View style={[styles.hud, styles.hudInner, boxStyle]} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${caption}. Simulated.`}>
+          <Animated.View style={[styles.hud, styles.hudInner, boxStyle]} accessible accessibilityLiveRegion="polite" accessibilityLabel={t('faceIdPrompt.a11yLabel', { caption })}>
             <FaceIdGlyph size={iconSize.faceIdLarge} color={failed ? FAIL_RED : HUD_TEXT} phase={failed ? 'failed' : phase} />
             <Text style={[styles.caption, failed && { color: FAIL_RED }]} numberOfLines={2}>
               {caption}
             </Text>
-            <Text style={styles.simulated}>Simulated</Text>
+            <Text style={styles.simulated}>{t('faceIdPrompt.simulated')}</Text>
           </Animated.View>
         </Animated.View>
       </View>
@@ -170,11 +171,11 @@ export function FaceIdModal() {
         <View style={[styles.actions, { bottom: insets.bottom + HUD_ACTIONS_BOTTOM }]}>
           {phase === 'failed' ? (
             <Pressable onPress={retry} accessibilityRole="button" style={[styles.action, { backgroundColor: HUD_TEXT }]}>
-              <Text style={[styles.actionText, { color: NAVY }]}>Try Face ID again</Text>
+              <Text style={[styles.actionText, { color: NAVY }]}>{t('faceIdPrompt.retry')}</Text>
             </Pressable>
           ) : null}
           <Pressable onPress={toPassword} accessibilityRole="button" style={[styles.action, { backgroundColor: HUD_BUTTON_DARK }]}>
-            <Text style={[styles.actionText, { color: HUD_TEXT }]}>Use password</Text>
+            <Text style={[styles.actionText, { color: HUD_TEXT }]}>{t('faceIdPrompt.usePassword')}</Text>
           </Pressable>
         </View>
       ) : null}

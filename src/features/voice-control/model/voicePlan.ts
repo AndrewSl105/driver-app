@@ -15,6 +15,7 @@
 import { activeReport, advanceBlockedReason, type Assignment, type AssignmentStatus, canCheckIn, canTransition, formatClockAt, nextStopIndex, openBreakdown, parseWallClock, REPORT_LABEL, type ReportCode } from '../../../entities/assignment/core';
 import { formatPhone } from '../../../shared/lib/phone';
 import type { Command } from './parseCommand';
+import { t } from '../i18n';
 
 export type VoiceTone = 'brand' | 'warn' | 'danger' | 'success' | 'muted';
 export type VoiceIcon = 'checkin' | 'late' | 'traffic' | 'passenger' | 'breakdown' | 'complete' | 'next' | 'call' | 'undo' | 'info' | 'unknown';
@@ -47,12 +48,12 @@ export interface PlanContext {
 export const VOICE_STATUSES: readonly AssignmentStatus[] = ['on_the_way', 'arrived_at_pickup', 'in_progress'];
 export const voiceAvailable = (a: Pick<Assignment, 'status'>) => VOICE_STATUSES.includes(a.status);
 
-export const EXAMPLES = 'Try “arrived”, “running late”, “what’s next?”';
+export const EXAMPLES = t('plan.examples');
 
 export const NOT_UNDERSTOOD: VoicePlan = {
   kind: 'none',
-  card: { tone: 'muted', icon: 'unknown', title: 'Sorry, I didn’t get that', sub: EXAMPLES },
-  reply: 'Sorry, I didn’t get that.',
+  card: { tone: 'muted', icon: 'unknown', title: t('plan.notUnderstood.title'), sub: EXAMPLES },
+  reply: t('plan.notUnderstood.reply'),
 };
 
 const REPORT_FOR: Record<'late' | 'traffic' | 'passenger', ReportCode> = {
@@ -60,16 +61,9 @@ const REPORT_FOR: Record<'late' | 'traffic' | 'passenger', ReportCode> = {
   traffic: 'traffic',
   passenger: 'passenger_issue',
 };
-const REPORT_TITLE: Record<'late' | 'traffic' | 'passenger', string> = {
-  late: 'Running late',
-  traffic: 'Stuck in traffic',
-  passenger: 'Passenger issue',
-};
-const REPORT_REPLY: Record<'late' | 'traffic' | 'passenger', string> = {
-  late: 'Told dispatch you’re running late.',
-  traffic: 'Told dispatch you’re stuck in traffic.',
-  passenger: 'Told dispatch about a passenger issue. They will call back.',
-};
+type ReportIntent = 'late' | 'traffic' | 'passenger';
+const reportTitle = (intent: ReportIntent) => t(`plan.reports.${intent}.title`);
+const reportReply = (intent: ReportIntent) => t(`plan.reports.${intent}.reply`);
 
 /** What's actually next on this job, for "what's next?" and for a check-in with nothing to check in. */
 export function whatsNext(a: Assignment): { card: VoiceCard; reply: string } {
@@ -78,27 +72,33 @@ export function whatsNext(a: Assignment): { card: VoiceCard; reply: string } {
     const pickup = a.start.place;
     const at = parseWallClock(a.start.time).time;
     return {
-      card: { tone: 'brand', icon: 'next', title: `Pickup · ${at}`, sub: `${pickup} · start the trip there` },
-      reply: `The trip hasn’t started yet. Pickup at ${pickup}, ${at}.`,
+      card: { tone: 'brand', icon: 'next', title: t('plan.next.pickupTitle', { time: at }), sub: t('plan.next.pickupSub', { place: pickup }) },
+      reply: t('plan.next.pickupReply', { place: pickup, time: at }),
     };
   }
   const next = nextStopIndex(a);
   if (next < 0) {
     return {
-      card: { tone: 'brand', icon: 'next', title: 'All stops done', sub: 'Say “complete trip” when everyone is off' },
-      reply: 'All stops are done. Say complete trip when everyone is off.',
+      card: { tone: 'brand', icon: 'next', title: t('plan.next.allDoneTitle'), sub: t('plan.next.allDoneSub') },
+      reply: t('plan.next.allDoneReply'),
     };
   }
   const s = a.itinerary[next];
   return {
-    card: { tone: 'brand', icon: 'next', title: `${s.stop} · ${s.time}`, sub: `${next === n - 1 ? 'Drop-off' : 'Next stop'} · stop ${next + 1} of ${n}` },
-    reply: `Next stop: ${s.stop}, planned at ${s.time}.`,
+    card: {
+      tone: 'brand',
+      icon: 'next',
+      title: t('plan.next.stopTitle', { stop: s.stop, time: s.time }),
+      sub: t(next === n - 1 ? 'plan.next.dropOffSub' : 'plan.next.nextStopSub', { n: next + 1, total: n }),
+    },
+    reply: t('plan.next.stopReply', { stop: s.stop, time: s.time }),
   };
 }
 
-function minutesNote(intent: 'late' | 'traffic' | 'passenger', minutes?: number): string {
+/** The minutes worth showing as heard: not for a plain "late", which already means ~10 min. */
+function heardMinutes(intent: ReportIntent, minutes?: number): number | undefined {
   // Reports carry only a code: the minutes are shown as heard, never claimed as sent.
-  return minutes && !(intent === 'late' && minutes === 10) ? ` · ~${minutes} min heard` : '';
+  return minutes && !(intent === 'late' && minutes === 10) ? minutes : undefined;
 }
 
 export function planCommand(cmd: Command, a: Assignment, ctx: PlanContext): VoicePlan {
@@ -109,8 +109,8 @@ export function planCommand(cmd: Command, a: Assignment, ctx: PlanContext): Voic
   if (!voiceAvailable(a)) {
     return {
       kind: 'answer',
-      card: { tone: 'muted', icon: 'info', title: 'Voice is off for this job', sub: 'It works while a trip is under way' },
-      reply: 'Voice commands work while a trip is under way.',
+      card: { tone: 'muted', icon: 'info', title: t('plan.off.title'), sub: t('plan.off.sub') },
+      reply: t('plan.off.reply'),
     };
   }
 
@@ -126,10 +126,10 @@ export function planCommand(cmd: Command, a: Assignment, ctx: PlanContext): Voic
         card: {
           tone: 'success',
           icon: 'checkin',
-          title: `Checked in · ${stop.stop}`,
-          sub: after ? `Next: ${after.stop} at ${after.time}` : 'Drop-off reached · say “complete trip”',
+          title: t('plan.checkin.title', { stop: stop.stop }),
+          sub: after ? t('plan.checkin.sub', { stop: after.stop, time: after.time }) : t('plan.checkin.subLast'),
         },
-        reply: after ? `Checked in at ${stop.stop}. Next stop ${after.stop}.` : `Checked in at ${stop.stop}. Say complete trip when everyone is off.`,
+        reply: after ? t('plan.checkin.reply', { stop: stop.stop, next: after.stop }) : t('plan.checkin.replyLast', { stop: stop.stop }),
       };
     }
 
@@ -141,11 +141,17 @@ export function planCommand(cmd: Command, a: Assignment, ctx: PlanContext): Voic
       if (already) {
         return {
           kind: 'answer',
-          card: { tone: 'warn', icon: cmd.intent, title: `${REPORT_TITLE[cmd.intent]} · already sent`, sub: `Sent at ${formatClockAt(already.at, offset)} · dispatch knows` },
-          reply: `Already sent at ${formatClockAt(already.at, offset)}. Dispatch knows.`,
+          card: {
+            tone: 'warn',
+            icon: cmd.intent,
+            title: t('plan.already.title', { title: reportTitle(cmd.intent) }),
+            sub: t('plan.already.sub', { time: formatClockAt(already.at, offset) }),
+          },
+          reply: t('plan.already.reply', { time: formatClockAt(already.at, offset) }),
         };
       }
-      const minutes = cmd.intent === 'passenger' ? undefined : cmd.minutes;
+      const heard = heardMinutes(cmd.intent, cmd.intent === 'passenger' ? undefined : cmd.minutes);
+      const title = reportTitle(cmd.intent);
       return {
         kind: 'act',
         effect: { type: 'report', code },
@@ -153,10 +159,10 @@ export function planCommand(cmd: Command, a: Assignment, ctx: PlanContext): Voic
         card: {
           tone: 'warn',
           icon: cmd.intent,
-          title: REPORT_TITLE[cmd.intent] + minutesNote(cmd.intent, minutes),
-          sub: minutesNote(cmd.intent, minutes) ? `sent as “${REPORT_LABEL[code]}”` : '',
+          title: heard ? t('plan.heardTitle', { title, n: heard }) : title,
+          sub: heard ? t('plan.sentAs', { label: REPORT_LABEL[code] }) : '',
         },
-        reply: REPORT_REPLY[cmd.intent],
+        reply: reportReply(cmd.intent),
       };
     }
 
@@ -165,15 +171,15 @@ export function planCommand(cmd: Command, a: Assignment, ctx: PlanContext): Voic
       if (open) {
         return {
           kind: 'answer',
-          card: { tone: 'danger', icon: 'breakdown', title: 'Breakdown already reported', sub: `At ${formatClockAt(open.at, offset)} · dispatch will call you` },
-          reply: 'The breakdown is already reported. Dispatch will call you.',
+          card: { tone: 'danger', icon: 'breakdown', title: t('plan.breakdown.alreadyTitle'), sub: t('plan.breakdown.alreadySub', { time: formatClockAt(open.at, offset) }) },
+          reply: t('plan.breakdown.alreadyReply'),
         };
       }
       return {
         kind: 'confirm',
         effect: { type: 'breakdown' },
-        card: { tone: 'danger', icon: 'breakdown', title: 'Report a breakdown?', sub: 'Dispatch will call you right away' },
-        reply: 'Report a breakdown? Say yes or no.',
+        card: { tone: 'danger', icon: 'breakdown', title: t('plan.breakdown.askTitle'), sub: t('plan.breakdown.askSub') },
+        reply: t('plan.breakdown.askReply'),
       };
     }
 
@@ -187,18 +193,22 @@ export function planCommand(cmd: Command, a: Assignment, ctx: PlanContext): Voic
           card: {
             tone: 'muted',
             icon: 'info',
-            title: blocked ? 'Confirm the dispatch change first' : 'Drop-off not checked in',
-            sub: blocked ? 'Then complete the trip' : a.status === 'in_progress' ? `You’re at stop ${next + 1} of ${a.itinerary.length}` : 'The trip hasn’t started yet',
+            title: blocked ? t('plan.complete.blockedTitle') : t('plan.complete.notDoneTitle'),
+            sub: blocked
+              ? t('plan.complete.blockedSub')
+              : a.status === 'in_progress'
+                ? t('plan.complete.atStop', { n: next + 1, total: a.itinerary.length })
+                : t('plan.complete.notStarted'),
           },
-          reply: blocked ? 'Not yet. Confirm the dispatch change first.' : 'Not yet. Check in at the drop-off first.',
+          reply: blocked ? t('plan.complete.blockedReply') : t('plan.complete.notDoneReply'),
         };
       }
       const onBoard = a.boarded ?? a.passengers;
       return {
         kind: 'confirm',
         effect: { type: 'complete' },
-        card: { tone: 'success', icon: 'complete', title: 'Complete the trip?', sub: `${onBoard} passengers · can’t be undone` },
-        reply: 'Complete the trip? Say yes or no.',
+        card: { tone: 'success', icon: 'complete', title: t('plan.complete.askTitle'), sub: t('plan.complete.askSub', { n: onBoard }) },
+        reply: t('plan.complete.askReply'),
       };
     }
 
@@ -207,12 +217,16 @@ export function planCommand(cmd: Command, a: Assignment, ctx: PlanContext): Voic
 
     case 'call':
       if (!ctx.dispatchPhone) {
-        return { kind: 'answer', card: { tone: 'muted', icon: 'call', title: 'No dispatch number', sub: 'Log in again to load it' }, reply: 'I don’t have a number for dispatch.' };
+        return {
+          kind: 'answer',
+          card: { tone: 'muted', icon: 'call', title: t('plan.call.noNumberTitle'), sub: t('plan.call.noNumberSub') },
+          reply: t('plan.call.noNumberReply'),
+        };
       }
       return {
         kind: 'answer',
-        card: { tone: 'brand', icon: 'call', title: 'Calling dispatch', sub: formatPhone(ctx.dispatchPhone) },
-        reply: 'Calling dispatch.',
+        card: { tone: 'brand', icon: 'call', title: t('plan.call.callingTitle'), sub: formatPhone(ctx.dispatchPhone) },
+        reply: t('plan.call.callingReply'),
         call: ctx.dispatchPhone,
       };
   }

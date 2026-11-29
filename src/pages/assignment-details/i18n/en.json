@@ -1,0 +1,30 @@
+{
+  "blocked": {
+    "needsAck": "Confirm the dispatch change first",
+    "otherJobActive": "Finish your current job before starting this one"
+  },
+  "header": {
+    "fallbackTitle": "Job"
+  },
+  "sheets": {
+    "voice": "Voice command",
+    "boarding": "How many passengers boarded"
+  },
+  "zones": {
+    "now": "Now",
+    "stops": "Stops",
+    "stopsDone": "{done} of {total} done",
+    "help": "Need help?",
+    "helpNote": "Dispatch sees it instantly",
+    "route": "Route",
+    "justChanged": "Just changed by dispatch",
+    "vehicle": "Vehicle"
+  },
+  "status": {
+    "countPassengers": "Count passengers",
+    "counting": "Counting passengers…",
+    "completed": "✓ Trip completed",
+    "completedOnBoard": "✓ Trip completed · {boarded} on board",
+    "pending": "Saved on this phone · sending to dispatch…"
+  }
+}

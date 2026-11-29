@@ -12,10 +12,11 @@ import { useFaceIdPrompt } from '../../../features/auth';
 import { simulateMapsFailure } from '../../../features/navigate';
 import { Segmented } from '../../../shared/ui/Segmented';
 import { fonts, radius, space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 const FACE_ID_OPTIONS: { value: ScanOutcome; label: string }[] = [
-  { value: 'success', label: 'Success' },
-  { value: 'fail', label: 'Fail' },
+  { value: 'success', label: t('faceId.success') },
+  { value: 'fail', label: t('faceId.fail') },
 ];
 
 interface Props {
@@ -46,7 +47,7 @@ export function DebugPanel({ token, onRefresh }: Props) {
   const sayOnTrip = (phrase: string) => {
     const job = assignments.find(voiceAvailable);
     if (!job) {
-      setResult('Voice works on a trip that is under way. Start one first (slide “I’m on the way”).');
+      setResult(t('voice.needsTrip'));
       return;
     }
     demoQueue.set(phrase);
@@ -66,7 +67,7 @@ export function DebugPanel({ token, onRefresh }: Props) {
       await onRefresh();
       setResult(ok);
     } catch {
-      setResult('Mock server not reachable. Is `npm run server` running?');
+      setResult(t('actions.serverDown'));
     } finally {
       setBusy(null);
     }
@@ -78,13 +79,13 @@ export function DebugPanel({ token, onRefresh }: Props) {
         onPress={() => setDebugOpen((o) => !o)}
         accessibilityRole="button"
         accessibilityState={{ expanded: debugOpen }}
-        accessibilityLabel={`Debug, simulate dispatch${simulateOffline ? ', offline simulation on' : ''}`}
+        accessibilityLabel={t('header.a11yLabel', { offline: simulateOffline ? t('header.a11yOfflineOn') : '' })}
         hitSlop={8}
         style={styles.debugHeader}
       >
         <Txt variant="label" color={colors.inkMuted} style={{ flex: 1 }}>
-          Debug · simulate dispatch
-          {!debugOpen && simulateOffline ? ' · offline on' : ''}
+          {t('header.title')}
+          {!debugOpen && simulateOffline ? t('header.offlineOn') : ''}
         </Txt>
         <Txt variant="label" color={colors.inkMuted} style={{ transform: [{ rotate: debugOpen ? '180deg' : '0deg' }] }}>
           ▾
@@ -93,19 +94,19 @@ export function DebugPanel({ token, onRefresh }: Props) {
       {debugOpen ? (
         <>
           <Button
-            label="Dispatcher changes next job"
+            label={t('actions.dispatcherChange')}
             variant="outline"
             loading={busy === 'change'}
-            onPress={() => run('change', () => debugApi.dispatcherChange(token), 'Change sent. It pops up as soon as the app syncs.')}
+            onPress={() => run('change', () => debugApi.dispatcherChange(token), t('actions.dispatcherChangeDone'))}
           />
           <Button
-            label="Reset mock data"
+            label={t('actions.reset')}
             variant="outline"
             loading={busy === 'reset'}
-            onPress={() => run('reset', () => debugApi.reset(), 'Server data reset to seed.')}
+            onPress={() => run('reset', () => debugApi.reset(), t('actions.resetDone'))}
           />
           <Txt variant="label" color={colors.inkMuted} style={{ marginTop: space[2] }}>
-            Empty & error states
+            {t('states.title')}
           </Txt>
           <View style={styles.chips}>
             {DEBUG_SCENARIOS.map((d) => (
@@ -125,9 +126,9 @@ export function DebugPanel({ token, onRefresh }: Props) {
               />
             ))}
             <DebugChip
-              label="Reassign next job in 10 s (404)"
+              label={t('states.reassign')}
               onPress={() => {
-                setResult('Open the next job now: dispatch reassigns it in 10 s.');
+                setResult(t('states.reassignDone'));
                 setTimeout(() => {
                   debugApi
                     .fail(token, '404')
@@ -137,49 +138,49 @@ export function DebugPanel({ token, onRefresh }: Props) {
               }}
             />
             <DebugChip
-              label="First launch, offline"
+              label={t('states.firstLaunchOffline')}
               onPress={() => {
                 forgetCache(); // the outbox is kept
                 onSimulateOffline(true);
-                setResult('Saved schedule forgotten and offline on. Turn “Simulate offline” off to recover.');
+                setResult(t('states.firstLaunchOfflineDone'));
               }}
             />
             <DebugChip
-              label="Slow first load"
+              label={t('states.slowLoad')}
               onPress={() => {
                 forgetCache();
                 slowDownNextRequest(12_000);
                 onRefresh();
-                setResult('The next request waits 12 s: skeleton, then “Taking longer than usual…”.');
+                setResult(t('states.slowLoadDone'));
               }}
             />
             <DebugChip
-              label="Maps can’t open"
+              label={t('states.mapsFail')}
               onPress={() => {
                 simulateMapsFailure(true);
-                setResult('The next Navigate fails. Open a job and tap “Navigate to pickup”.');
+                setResult(t('states.mapsFailDone'));
               }}
             />
-            <DebugChip label="Crash this screen" onPress={() => setCrash(true)} />
+            <DebugChip label={t('states.crash')} onPress={() => setCrash(true)} />
           </View>
           {crash ? <Crash /> : null}
           <View style={styles.switchRow}>
-            <Txt variant="bodyLg">Simulate offline</Txt>
+            <Txt variant="bodyLg">{t('offline.title')}</Txt>
             <Switch
               value={simulateOffline}
               onValueChange={onSimulateOffline}
               trackColor={{ true: colors.brand, false: colors.line }}
-              accessibilityLabel="Simulate offline"
-              accessibilityHint="Makes every request fail as if the phone had no signal"
+              accessibilityLabel={t('offline.title')}
+              accessibilityHint={t('offline.hint')}
             />
           </View>
           <View style={styles.themeRow}>
-            <Txt variant="bodyLg">Next Face ID</Txt>
-            <Segmented options={FACE_ID_OPTIONS} value={nextFaceId} onChange={faceIdPrompt.setNextOutcome} label="Next Face ID result" />
+            <Txt variant="bodyLg">{t('faceId.title')}</Txt>
+            <Segmented options={FACE_ID_OPTIONS} value={nextFaceId} onChange={faceIdPrompt.setNextOutcome} label={t('faceId.label')} />
           </View>
-          <Button label="Lock app (simulate relaunch)" variant="outline" onPress={lock} />
+          <Button label={t('actions.lock')} variant="outline" onPress={lock} />
           <Txt variant="label" color={colors.inkMuted} style={{ marginTop: space[2] }}>
-            Voice demo phrases
+            {t('voice.title')}
           </Txt>
           <View style={styles.chips}>
             {DEMO_PHRASES.map((p) => (
@@ -198,18 +199,18 @@ export function DebugPanel({ token, onRefresh }: Props) {
 }
 
 const DEBUG_SCENARIOS: { label: string; name: DebugScenario; done: string }[] = [
-  { label: 'No jobs at all', name: 'empty', done: 'All jobs removed. “Reset mock data” brings them back.' },
-  { label: 'Nothing today', name: 'no-today', done: 'Today’s jobs removed; later days stay.' },
-  { label: 'All done today', name: 'all-done', done: 'Today’s jobs marked completed, on time.' },
+  { label: t('scenarios.empty'), name: 'empty', done: t('scenarios.emptyDone') },
+  { label: t('scenarios.noToday'), name: 'no-today', done: t('scenarios.noTodayDone') },
+  { label: t('scenarios.allDone'), name: 'all-done', done: t('scenarios.allDoneDone') },
 ];
 
 const DEBUG_FAILURES: { label: string; kind: DebugFailKind; times?: number; done: string }[] = [
-  { label: 'Server error ×3 (500)', kind: '500', times: 3, done: 'Next 3 requests fail with 500: banner, backoff 5 → 15 → 30 s.' },
-  { label: 'Session expires (401)', kind: '401', times: 1, done: 'Next request answers 401: sign in again.' },
-  { label: 'Next update rejected (409)', kind: '409', times: 1, done: 'Next job update is rejected: open a job and slide.' },
-  { label: 'Rate limit ×2 (429)', kind: '429', times: 2, done: 'Next 2 requests answer 429.' },
-  { label: 'Drop connection ×3', kind: 'off', times: 3, done: 'Next 3 requests drop the connection.' },
-  { label: 'Clear failures', kind: 'clear', done: 'Server failures and sign-in lockouts cleared.' },
+  { label: t('failures.server'), kind: '500', times: 3, done: t('failures.serverDone') },
+  { label: t('failures.session'), kind: '401', times: 1, done: t('failures.sessionDone') },
+  { label: t('failures.rejected'), kind: '409', times: 1, done: t('failures.rejectedDone') },
+  { label: t('failures.rateLimit'), kind: '429', times: 2, done: t('failures.rateLimitDone') },
+  { label: t('failures.drop'), kind: 'off', times: 3, done: t('failures.dropDone') },
+  { label: t('failures.clear'), kind: 'clear', done: t('failures.clearDone') },
 ];
 
 function DebugChip({ label, onPress, busy }: { label: string; onPress: () => void; busy?: boolean }) {

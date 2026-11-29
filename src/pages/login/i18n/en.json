@@ -1,0 +1,6 @@
+{
+  "welcome": {
+    "nameFallback": "Driver",
+    "signedOut": "Signed out of {name}"
+  }
+}

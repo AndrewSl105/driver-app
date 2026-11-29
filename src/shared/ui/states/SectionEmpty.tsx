@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { cardChrome, fonts, space, useTheme } from '../theme';
 import { StateArt } from './StateArt';
 import type { StateIconName } from '../icons/StateIcons';
+import { t } from '../../i18n';
 
 /**
  * One day or zone is empty but the screen isn't. Without a title: a calm one-liner card
@@ -20,7 +21,7 @@ export function SectionEmpty({ text, title, icon }: { text: string; title?: stri
     <View
       style={[styles.card, styles.row, { backgroundColor: colors.surface }, cardChrome(colors, scheme)]}
       accessible
-      accessibilityLabel={`${title}. ${text}`}
+      accessibilityLabel={t('joinTitleBody', { title, body: text })}
     >
       {icon ? <StateArt icon={icon} tone="neutral" colors={colors} size={56} /> : null}
       <View style={{ flex: 1 }}>

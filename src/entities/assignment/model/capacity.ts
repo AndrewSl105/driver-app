@@ -1,3 +1,5 @@
+import { plural } from '../../../shared/lib/i18n';
+import { t } from '../i18n';
 import type { Assignment } from './types';
 
 /**
@@ -24,8 +26,8 @@ export interface Capacity {
 }
 
 const fraction = (n: number, seats: number): number => (seats > 0 ? Math.min(1, Math.max(0, n / seats)) : n > 0 ? 1 : 0);
-const people = (n: number) => (n === 1 ? 'passenger' : 'passengers');
-const seatsText = (n: number) => `${n} ${n === 1 ? 'seat' : 'seats'}`;
+const people = (n: number) => t(`capacity.people${plural(n)}`);
+const seatsText = (n: number) => t(`capacity.seats${plural(n)}`, { n });
 
 export function capacity(a: Pick<Assignment, 'passengers' | 'boarded' | 'bus'>): Capacity {
   const seats = a.bus.seats;
@@ -33,32 +35,32 @@ export function capacity(a: Pick<Assignment, 'passengers' | 'boarded' | 'bus'>):
   const boarded = a.boarded;
   const load = boarded ?? expected;
   const overBy = Math.max(0, load - seats);
-  const warning = overBy > 0 ? `${overBy} over capacity · call dispatch` : null;
-  const warn = warning ? `, ${overBy} over capacity, call dispatch` : '';
+  const warning = overBy > 0 ? t('capacity.warning', { n: overBy }) : null;
+  const warn = warning ? t('capacity.warningA11y', { n: overBy }) : '';
 
   if (boarded !== undefined) {
     return {
       state: overBy > 0 ? 'over' : 'boarded',
       value: String(boarded),
-      unit: `of ${expected} boarded`,
+      unit: t('capacity.boardedUnit', { expected }),
       sub: seatsText(seats),
       expectedFraction: fraction(expected, seats),
       boardedFraction: fraction(boarded, seats),
       overBy,
       warning,
-      accessibilityLabel: `${boarded} of ${expected} ${people(expected)} boarded, ${seatsText(seats)}${warn}`,
+      accessibilityLabel: t('capacity.boardedA11y', { boarded, expected, people: people(expected), seats: seatsText(seats), warning: warn }),
     };
   }
   return {
     state: overBy > 0 ? 'over' : expected === seats ? 'full' : 'normal',
     value: String(expected),
     unit: people(expected),
-    sub: `of ${seatsText(seats)}`,
+    sub: t('capacity.ofSeats', { seats: seatsText(seats) }),
     expectedFraction: fraction(expected, seats),
     boardedFraction: null,
     overBy,
     warning,
-    accessibilityLabel: `${expected} ${people(expected)}, ${seatsText(seats)}${warn}`,
+    accessibilityLabel: t('capacity.a11y', { expected, people: people(expected), seats: seatsText(seats), warning: warn }),
   };
 }
 

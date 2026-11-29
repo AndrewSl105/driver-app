@@ -1,0 +1,202 @@
+{
+  "status": {
+    "not_started": "Not started",
+    "on_the_way": "On the way",
+    "arrived_at_pickup": "Arrived at pickup",
+    "in_progress": "In progress",
+    "completed": "Completed"
+  },
+  "nextAction": {
+    "not_started": "I'm on the way",
+    "on_the_way": "Arrived at pickup",
+    "arrived_at_pickup": "Start trip",
+    "in_progress": "Complete trip"
+  },
+  "report": {
+    "delay_10": "Running ~10 min late",
+    "traffic": "Stuck in traffic",
+    "breakdown": "Bus breakdown",
+    "passenger_issue": "Passenger issue"
+  },
+  "connection": {
+    "label": {
+      "live": "Live",
+      "syncing": "Syncing",
+      "offline": "Offline"
+    },
+    "a11y": {
+      "live": "Connection: live",
+      "offline": "Connection: offline",
+      "syncing": "Connection: syncing",
+      "syncingPending": "Connection: syncing, {updates} pending"
+    },
+    "lastSync": "last sync {time}",
+    "notSynced": "not synced yet",
+    "offlineSaved": "Offline · {updates} saved on this phone",
+    "offlineShowing": "Offline · showing saved schedule",
+    "liveDetail": "Connected · {last} · {n} pending",
+    "syncingDetail": "Syncing · {last} · {n} pending"
+  },
+  "change": {
+    "startTime": "Pickup time",
+    "startPlace": "Pickup place",
+    "endTime": "Drop-off time",
+    "endPlace": "Drop-off place",
+    "passengers": "Passengers",
+    "busPlate": "Bus"
+  },
+  "punctuality": {
+    "onTime": "On time",
+    "late": "{n} min late",
+    "early": "{n} min early"
+  },
+  "duration": {
+    "min": "{m} min",
+    "h": "{h} h",
+    "hMin": "{h} h {m} min",
+    "compactMin": "{m}m",
+    "compactH": "{h}h",
+    "compactHMin": "{h}h {m}m"
+  },
+  "relative": {
+    "now": "now",
+    "in": "in {duration}",
+    "ago": "{duration} ago"
+  },
+  "day": {
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "yesterday": "Yesterday",
+    "date": "{weekday}, {day} {month}",
+    "weekday": {
+      "sun": "Sun",
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat"
+    },
+    "month": {
+      "jan": "Jan",
+      "feb": "Feb",
+      "mar": "Mar",
+      "apr": "Apr",
+      "may": "May",
+      "jun": "Jun",
+      "jul": "Jul",
+      "aug": "Aug",
+      "sep": "Sep",
+      "oct": "Oct",
+      "nov": "Nov",
+      "dec": "Dec"
+    }
+  },
+  "route": {
+    "summary": "{duration} · {stops}",
+    "direct": "direct",
+    "stops_one": "{n} stop",
+    "stops_other": "{n} stops"
+  },
+  "capacity": {
+    "people_one": "passenger",
+    "people_other": "passengers",
+    "seats_one": "{n} seat",
+    "seats_other": "{n} seats",
+    "ofSeats": "of {seats}",
+    "boardedUnit": "of {expected} boarded",
+    "warning": "{n} over capacity · call dispatch",
+    "warningA11y": ", {n} over capacity, call dispatch",
+    "a11y": "{expected} {people}, {seats}{warning}",
+    "boardedA11y": "{boarded} of {expected} {people} boarded, {seats}{warning}"
+  },
+  "summary": {
+    "line": "{trips} · {passengers} · {punctual}.",
+    "trips_one": "{n} trip",
+    "trips_other": "{n} trips",
+    "passengers_one": "{n} passenger",
+    "passengers_other": "{n} passengers",
+    "onTime": "on time",
+    "someLate": "{onTime} on time, {late} late",
+    "allLate": "all late",
+    "jobPhrase": "the {time} {client} {type}",
+    "jobPhraseNoTime": "the {client} {type}",
+    "type": {
+      "shuttle": "shuttle",
+      "transfer": "transfer"
+    }
+  },
+  "checkpoint": {
+    "start": "Start"
+  },
+  "badge": {
+    "changed": "CHANGED",
+    "transfer": "TRANSFER"
+  },
+  "heroCard": {
+    "now": {
+      "not_started": "Not started · next job",
+      "on_the_way": "Now · on the way",
+      "arrived_at_pickup": "Now · at pickup",
+      "in_progress": "Now · in progress",
+      "completed": "Trip completed"
+    },
+    "droppedOff": "Dropped off",
+    "boardedOf": "{boarded} of {passengers}",
+    "onBoard": " on board",
+    "doneLate": "Done · {late}",
+    "doneOnTime": "Done · on time",
+    "boardingNow": "Boarding now",
+    "pickup": "Pickup",
+    "dropoff": "Drop-off",
+    "nextStop": "Next stop",
+    "then": "Then ",
+    "thenTime": " · {time}",
+    "lastStop": "Last stop of the trip",
+    "leaves": "leaves {time}",
+    "dueNow": "due now",
+    "nextJob": "Next job",
+    "currentJob": "Current job",
+    "a11y": "{job}. {now}. {key} {time} at {name}{detail}{chip}.{then}",
+    "a11yDetail": ", {detail}",
+    "a11yChip": ", {chip}",
+    "a11yThen": " Then {name}{tail}."
+  },
+  "compactCard": {
+    "a11y": "{changed}{start} {from} to {end}{nextDay} {to}. {n} passengers.",
+    "a11yChanged": "Changed by dispatch. ",
+    "a11yNextDay": " next day",
+    "pax": "{n} pax",
+    "plusDays": " +{n}",
+    "due": "due {when}"
+  },
+  "stopsList": {
+    "passed": "{time} ✓",
+    "passedLate": "{time} · +{delay}",
+    "next": "next"
+  },
+  "statusPill": {
+    "a11yLabel": "Status: {status}"
+  },
+  "vehicleCard": {
+    "shuttle": {
+      "label": "Shuttle",
+      "sub": "Employee route",
+      "a11yLabel": "shuttle",
+      "a11ySub": "employee route"
+    },
+    "transfer": {
+      "label": "Transfer",
+      "sub": "Tour group",
+      "a11yLabel": "transfer",
+      "a11ySub": "tour group"
+    },
+    "a11yLabel": "Bus {plate}, {type}, {sub}"
+  },
+  "diff": {
+    "a11yLabel": "{label} changed from {from} to {to}"
+  },
+  "dispatchNote": {
+    "a11yLabel": "Note from dispatch: {text}"
+  }
+}

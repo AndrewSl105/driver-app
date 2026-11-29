@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { PulseRing, Txt } from '../../../shared/ui/components';
 import { easing, fonts, motion, radius, space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 import { STATUS_FLOW, STATUS_LABEL, statusIndex } from '../model/status';
 import type { AssignmentStatus } from '../model/types';
 
@@ -13,7 +14,7 @@ export function StatusPill({ status }: { status: AssignmentStatus }) {
   const { colors } = useTheme();
   const c = colors.status[status];
   return (
-    <View style={[styles.pill, { backgroundColor: colors.surface2 }]} accessible accessibilityLabel={`Status: ${STATUS_LABEL[status]}`}>
+    <View style={[styles.pill, { backgroundColor: colors.surface2 }]} accessible accessibilityLabel={t('statusPill.a11yLabel', { status: STATUS_LABEL[status] })}>
       <View style={styles.dotWrap}>
         {LIVE.includes(status) ? <PulseRing color={c} diameter={10} maxScale={2.6} /> : null}
         <View style={[styles.dot, { backgroundColor: c }]} />

@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { StateIcon, type StateIconName } from '../icons/StateIcons';
 import { fonts, radius, space, useTheme } from '../theme';
 import { useAnnounce } from './useCountdown';
+import { t } from '../../i18n';
 
 /**
  * A degraded state while the data stays usable: it sits above the content and never blocks it.
@@ -39,7 +40,7 @@ export function InlineBanner({
       <View style={[styles.tile, { backgroundColor: look.tileBg }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <StateIcon name={icon} size={22} color={look.tileFg} />
       </View>
-      <View style={styles.text} accessible accessibilityLabel={body ? `${title}. ${body}` : title}>
+      <View style={styles.text} accessible accessibilityLabel={body ? t('joinTitleBody', { title, body }) : title}>
         <Text style={[styles.title, { color: look.ink }]}>{title}</Text>
         {body ? <Text style={[styles.body, { color: look.muted }]}>{body}</Text> : null}
       </View>

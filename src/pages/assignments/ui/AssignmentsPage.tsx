@@ -8,7 +8,7 @@ import { DEBUG_TOOLS } from '../../../shared/config/env';
 import { userMessage } from '../../../shared/api/errors';
 import { initials } from '../../../shared/lib/names';
 import { formatPhone } from '../../../shared/lib/phone';
-import { type Assignment, dateKeyAt, findCurrentJob, formatDate, groupByDay, parseWallClock, shouldShowOfflineShade } from '../../../entities/assignment/core';
+import { type Assignment, dateKeyAt, emptyTodaySection, findCurrentJob, formatDate, groupByDay, parseWallClock, shouldShowOfflineShade } from '../../../entities/assignment/core';
 import { actionCopy, callDispatchLabel, emptyCopy, retryCountdown } from '../../../shared/lib/copy';
 import { dialDispatch } from '../../../shared/ui/CallRow';
 import {
@@ -29,6 +29,8 @@ import { DebugPanel } from '../../../widgets/debug-panel';
 import { useTripKeepAwake } from '../../../features/keep-awake';
 import { SettingsRows, SettingsSheet } from '../../../widgets/settings';
 import { useSheet } from '../../../shared/ui/SheetHost';
+import { t as sharedT } from '../../../shared/i18n';
+import { t } from '../i18n';
 import { easing, fonts, functional, handover, motion, space, useTheme } from '../../../shared/ui/theme';
 
 
@@ -72,10 +74,10 @@ export function AssignmentsPage() {
   const days = useMemo(() => {
     const grouped = groupByDay(assignments, now);
     // Nothing today but jobs later: keep the "Today" header with one calm line, then the next real day.
-    if (grouped.length === 0 || grouped.some((d) => d.title === 'Today')) return grouped;
+    if (grouped.length === 0 || grouped.some((d) => d.isToday)) return grouped;
     const todayKey = dateKeyAt(now, parseWallClock(assignments[0].start.time).offsetMinutes);
     if (grouped[0].dateKey < todayKey) return grouped; // a trip from yesterday is still open: no day-off line
-    return [{ dateKey: todayKey, title: 'Today', data: [] as Assignment[] }, ...grouped];
+    return [emptyTodaySection(todayKey), ...grouped];
   }, [assignments, now]);
 
   // ---- handover: a job completed in this session stays the hero for a moment, then folds away
@@ -110,8 +112,8 @@ export function AssignmentsPage() {
           a: hero,
           folding: completedFold.phase(hero.id) === 'folding',
         });
-      if (d.title === 'Today' && d.data.length === 0) items.push({ kind: 'day-off', key: `${d.dateKey}-day-off` });
-      if (!hero && open.length === 0 && done.length > 0 && d.title === 'Today')
+      if (d.isToday && d.data.length === 0) items.push({ kind: 'day-off', key: `${d.dateKey}-day-off` });
+      if (!hero && open.length === 0 && done.length > 0 && d.isToday)
         items.push({ kind: 'all-done', key: `${d.dateKey}-all-done`, summary: daySummaryLine(daySummary(d.data)) });
       items.push(...open.map((a) => ({ kind: 'job' as const, a })));
       if (done.length)
@@ -150,7 +152,7 @@ export function AssignmentsPage() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
-      <CompactHeader title="My assignments" driverName={session?.driver.name ?? ''} />
+      <CompactHeader title={t('header.title')} driverName={session?.driver.name ?? ''} />
       <View style={[panelStyle(colors.bg), { marginTop: -COMPACT_OVERLAP }]}>
         <SectionList
           sections={sections}
@@ -238,7 +240,7 @@ function ServerTroubleBanner({ retryAt, onRetry }: { retryAt: number | null; onR
       title={m.title}
       body={m.body}
       action={{ label: actionCopy.retryNow, onPress: onRetry }}
-      announce={`${m.title}. ${userMessage('server').body}`}
+      announce={sharedT('joinTitleBody', { title: m.title, body: userMessage('server').body })}
     />
   );
 }
@@ -330,7 +332,7 @@ function CompactHeader({ title, driverName }: { title: string; driverName: strin
   const openSettings = () =>
     open({
       id: SETTINGS_SHEET,
-      accessibilityLabel: 'Settings',
+      accessibilityLabel: t('header.settings'),
       render: () => (
         <SettingsSheet
           driverName={driverName}
@@ -358,8 +360,8 @@ function CompactHeader({ title, driverName }: { title: string; driverName: strin
         <Pressable
           onPress={openSettings}
           accessibilityRole="button"
-          accessibilityLabel={driverName ? `${driverName}, settings` : 'Settings'}
-          accessibilityHint="Theme, Face ID and log out"
+          accessibilityLabel={driverName ? t('header.settingsFor', { name: driverName }) : t('header.settings')}
+          accessibilityHint={t('header.settingsHint')}
           hitSlop={8}
           style={({ pressed }) => [styles.avatar, pressed && { opacity: 0.7 }]}
         >
@@ -388,7 +390,7 @@ function Footer({
       {DEBUG_TOOLS && token ? (
         <DebugPanel token={token} onRefresh={onRefresh} />
       ) : null}
-      <Button label="Log out" variant="secondary" onPress={onLogout} />
+      <Button label={actionCopy.logOut} variant="secondary" onPress={onLogout} />
     </View>
   );
 }

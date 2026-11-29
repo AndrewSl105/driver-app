@@ -26,7 +26,7 @@ export { formatDurationCompact, splitPlace } from './model/place';
 export { activeReport, openBreakdown, REPORT_LABEL } from './model/reports';
 export { buildRoute, ROUTE_STOPS_VISIBLE, type RoutePlan, type RoutePoint } from './model/route';
 export { checkpoints, lapLength, perimeter, PICKUP_FRACTION, pointAt, routeProgress, tripPunctuality, WAIT_BEFORE } from './model/routeProgress';
-export { completionDelayMinutes, dateKeyAt, endDayOffset, findCurrentJob, formatClockAt, formatDate, formatDuration, formatRelativeStart, groupByDay, parseWallClock, shownDelayMinutes, toEpoch } from './model/schedule';
+export { completionDelayMinutes, dateKeyAt, emptyTodaySection, endDayOffset, findCurrentJob, formatClockAt, formatDate, formatDuration, formatRelativeStart, groupByDay, parseWallClock, shownDelayMinutes, toEpoch } from './model/schedule';
 export { daySummary, daySummaryLine, type DaySummary, jobPhrase } from './model/summary';
 export { advanceBlockedReason, canTransition, hasUnacknowledgedChange, NEXT_ACTION_LABEL, nextStatus, STATUS_FLOW, STATUS_LABEL } from './model/status';
 export { type Assignment, type AssignmentChange, type AssignmentStatus, type GeoPoint, type PendingOp, type ReportCode } from './model/types';

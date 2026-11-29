@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Assignment } from './types';
 
 /**
@@ -9,8 +10,9 @@ import type { Assignment } from './types';
  */
 
 const DAY_MS = 86_400_000;
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Keys into day.weekday / day.month in i18n/en.json, indexed like getUTCDay() / getUTCMonth(). */
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'] as const;
 
 export interface WallClock {
   /** YYYY-MM-DD */
@@ -50,15 +52,19 @@ export function daysBetween(a: string, b: string): number {
 
 export function formatDayLabel(dateKey: string, todayKey: string): string {
   const diff = daysBetween(todayKey, dateKey);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
+  if (diff === 0) return t('day.today');
+  if (diff === 1) return t('day.tomorrow');
+  if (diff === -1) return t('day.yesterday');
   return formatDate(dateKey);
 }
 
 export function formatDate(dateKey: string): string {
   const d = new Date(`${dateKey}T00:00:00Z`);
-  return `${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+  return t('day.date', {
+    weekday: t(`day.weekday.${WEEKDAYS[d.getUTCDay()]}`),
+    day: d.getUTCDate(),
+    month: t(`day.month.${MONTHS[d.getUTCMonth()]}`),
+  });
 }
 
 export function durationMinutes(a: Pick<Assignment, 'start' | 'end'>): number {
@@ -68,8 +74,8 @@ export function durationMinutes(a: Pick<Assignment, 'start' | 'end'>): number {
 export function formatDuration(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  if (h === 0) return `${m} min`;
-  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+  if (h === 0) return t('duration.min', { m });
+  return m === 0 ? t('duration.h', { h }) : t('duration.hMin', { h, m });
 }
 
 /** Days the job ends after the day it starts (1 for a trip that runs past midnight). */
@@ -80,17 +86,27 @@ export function endDayOffset(a: Pick<Assignment, 'start' | 'end'>): number {
 /** "in 35 min", "in 2 h 10 min", "started 5 min ago" */
 export function formatRelativeStart(startIso: string, nowMs: number): string {
   const diffMin = Math.round((toEpoch(startIso) - nowMs) / 60_000);
-  if (diffMin === 0) return 'now';
-  if (diffMin > 0) return `in ${formatDuration(diffMin)}`;
-  return `${formatDuration(-diffMin)} ago`;
+  if (diffMin === 0) return t('relative.now');
+  if (diffMin > 0) return t('relative.in', { duration: formatDuration(diffMin) });
+  return t('relative.ago', { duration: formatDuration(-diffMin) });
 }
 
 export interface DaySection {
   /** YYYY-MM-DD in the operator's offset */
   dateKey: string;
   title: string;
+  /** The operator's today. Use this, not the title: the title is display text. */
+  isToday: boolean;
   data: Assignment[];
 }
+
+/** An empty "Today" section, for a day with nothing left on it. */
+export const emptyTodaySection = (todayKey: string): DaySection => ({
+  dateKey: todayKey,
+  title: formatDayLabel(todayKey, todayKey),
+  isToday: true,
+  data: [],
+});
 
 /**
  * Groups assignments by the local day they START on (a 23:45→00:40 transfer belongs to the
@@ -116,7 +132,7 @@ export function groupByDay(assignments: readonly Assignment[], nowMs: number): D
   const base = todayKey ?? dateKeyAt(nowMs, 0);
   return [...sections.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([dateKey, data]) => ({ dateKey, title: formatDayLabel(dateKey, base), data }));
+    .map(([dateKey, data]) => ({ dateKey, title: formatDayLabel(dateKey, base), isToday: dateKey === base, data }));
 }
 
 /** The job the driver should focus on: the one underway, otherwise the next one not started. */

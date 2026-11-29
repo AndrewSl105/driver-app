@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import { t } from '../i18n';
 import { nextStopIndex, ON_TIME_TOLERANCE_MIN, stopDelayMinutes } from '../model/itinerary';
 import { formatClockAt, parseWallClock } from '../model/schedule';
 import type { Assignment } from '../model/types';
@@ -27,9 +28,11 @@ export function StopsList({ assignment: a, flash }: { assignment: Assignment; fl
         const node = passed ? colors.status.in_progress : current ? colors.brand : colors.line;
         let right: { text: string; color: string } | null = null;
         if (passed && s.passedAt) {
-          const t = formatClockAt(s.passedAt, offset);
-          right = late ? { text: `${t} · +${delay}`, color: colors.danger } : { text: `${t} ✓`, color: colors.success };
-        } else if (current) right = { text: 'next', color: colors.inkMuted };
+          const time = formatClockAt(s.passedAt, offset);
+          right = late
+            ? { text: t('stopsList.passedLate', { time, delay }), color: colors.danger }
+            : { text: t('stopsList.passed', { time }), color: colors.success };
+        } else if (current) right = { text: t('stopsList.next'), color: colors.inkMuted };
 
         return (
           <Row key={`${i}-${s.stop}`} flashKey={flash?.index === i ? flash.key : 0} band={current}>

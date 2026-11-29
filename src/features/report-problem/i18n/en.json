@@ -1,0 +1,38 @@
+{
+  "titles": {
+    "delay_10": "Running late",
+    "traffic": "Stuck in traffic",
+    "passenger_issue": "Passenger issue",
+    "breakdown": "Breakdown"
+  },
+  "status": {
+    "waiting": "Waiting for signal",
+    "sending": "Sending…",
+    "delivered": "Delivered · {time}",
+    "breakdownCall": "Dispatch will call you within 2 min",
+    "seen": "Seen by dispatch ✓"
+  },
+  "sheet": {
+    "a11yLabel": "{title} reported",
+    "sent": "{title} · sent to dispatch",
+    "breakdown": "Breakdown reported",
+    "cancelled": "Report cancelled",
+    "ignored": "Dispatch was told to ignore it",
+    "undo": "Undo",
+    "undoA11y": "Undo report",
+    "done": "Done"
+  },
+  "panel": {
+    "withdrawn": "{title} · report withdrawn"
+  },
+  "tile": {
+    "hint": "Tells dispatch",
+    "hintActive": "Sent to dispatch. Tap again to withdraw"
+  },
+  "breakdown": {
+    "slide": "Slide to report breakdown",
+    "reported": "Breakdown reported · {time}",
+    "a11y": "Slide to report a breakdown",
+    "hint": "Double-tap to report a breakdown to dispatch"
+  }
+}

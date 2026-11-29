@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { plannedStopTimes, punctuality, scheduleStatus, type Punctuality } from './itinerary';
 import { completionDelayMinutes, formatClockAt, parseWallClock, toEpoch } from './schedule';
 import type { Assignment, AssignmentStatus } from './types';
@@ -145,7 +146,7 @@ export function checkpoints(a: Assignment): Checkpoint[] {
   const startMs = first.plannedMs - DEPART_LEAD_MS;
   const start: Checkpoint = {
     kind: 'start',
-    label: 'Start',
+    label: t('checkpoint.start'),
     time: formatClockAt(new Date(startMs).toISOString(), parseWallClock(a.start.time).offsetMinutes),
     plannedMs: startMs,
     fraction: 0,

@@ -13,6 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { easing, fonts, functional, motion, radius, space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 const H = 64;
 const THUMB = 52;
@@ -93,7 +94,7 @@ export function BreakdownSlide({
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() - max.get() }] }));
   const chevStyle = useAnimatedStyle(() => ({ opacity: 0.35 + 0.5 * chev.get(), transform: [{ translateX: 6 * chev.get() }] }));
 
-  const label = reported ? `Breakdown reported · ${reportedAt}` : 'Slide to report breakdown';
+  const label = reported ? t('breakdown.reported', { time: reportedAt }) : t('breakdown.slide');
   const body = (
     <View
       style={[styles.track, { backgroundColor: colors.dangerSoft }, disabled && !reported && { opacity: 0.4 }]}
@@ -103,8 +104,8 @@ export function BreakdownSlide({
       }}
       accessible
       accessibilityRole="adjustable"
-      accessibilityLabel={reported ? label : 'Slide to report a breakdown'}
-      accessibilityHint={reported ? undefined : 'Double-tap to report a breakdown to dispatch'}
+      accessibilityLabel={reported ? label : t('breakdown.a11y')}
+      accessibilityHint={reported ? undefined : t('breakdown.hint')}
       accessibilityState={{ disabled: !!disabled || reported }}
       accessibilityActions={reported || disabled ? [] : [{ name: 'activate' }]}
       onAccessibilityAction={(e) => e.nativeEvent.actionName === 'activate' && confirm()}

@@ -1,0 +1,64 @@
+{
+  "header": {
+    "title": "Debug · simulate dispatch",
+    "offlineOn": " · offline on",
+    "a11yLabel": "Debug, simulate dispatch{offline}",
+    "a11yOfflineOn": ", offline simulation on"
+  },
+  "faceId": {
+    "success": "Success",
+    "fail": "Fail",
+    "title": "Next Face ID",
+    "label": "Next Face ID result"
+  },
+  "actions": {
+    "dispatcherChange": "Dispatcher changes next job",
+    "dispatcherChangeDone": "Change sent. It pops up as soon as the app syncs.",
+    "reset": "Reset mock data",
+    "resetDone": "Server data reset to seed.",
+    "lock": "Lock app (simulate relaunch)",
+    "serverDown": "Mock server not reachable. Is `npm run server` running?"
+  },
+  "states": {
+    "title": "Empty & error states",
+    "reassign": "Reassign next job in 10 s (404)",
+    "reassignDone": "Open the next job now: dispatch reassigns it in 10 s.",
+    "firstLaunchOffline": "First launch, offline",
+    "firstLaunchOfflineDone": "Saved schedule forgotten and offline on. Turn “Simulate offline” off to recover.",
+    "slowLoad": "Slow first load",
+    "slowLoadDone": "The next request waits 12 s: skeleton, then “Taking longer than usual…”.",
+    "mapsFail": "Maps can’t open",
+    "mapsFailDone": "The next Navigate fails. Open a job and tap “Navigate to pickup”.",
+    "crash": "Crash this screen"
+  },
+  "scenarios": {
+    "empty": "No jobs at all",
+    "emptyDone": "All jobs removed. “Reset mock data” brings them back.",
+    "noToday": "Nothing today",
+    "noTodayDone": "Today’s jobs removed; later days stay.",
+    "allDone": "All done today",
+    "allDoneDone": "Today’s jobs marked completed, on time."
+  },
+  "failures": {
+    "server": "Server error ×3 (500)",
+    "serverDone": "Next 3 requests fail with 500: banner, backoff 5 → 15 → 30 s.",
+    "session": "Session expires (401)",
+    "sessionDone": "Next request answers 401: sign in again.",
+    "rejected": "Next update rejected (409)",
+    "rejectedDone": "Next job update is rejected: open a job and slide.",
+    "rateLimit": "Rate limit ×2 (429)",
+    "rateLimitDone": "Next 2 requests answer 429.",
+    "drop": "Drop connection ×3",
+    "dropDone": "Next 3 requests drop the connection.",
+    "clear": "Clear failures",
+    "clearDone": "Server failures and sign-in lockouts cleared."
+  },
+  "offline": {
+    "title": "Simulate offline",
+    "hint": "Makes every request fail as if the phone had no signal"
+  },
+  "voice": {
+    "title": "Voice demo phrases",
+    "needsTrip": "Voice works on a trip that is under way. Start one first (slide “I’m on the way”)."
+  }
+}

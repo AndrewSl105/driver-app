@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { emptyCopy } from '../../lib/copy';
 import { fonts, space, useTheme } from '../theme';
+import { t } from '../../i18n';
 
 /** After this long, the skeleton says so: "Taking longer than usual…". */
 export const SLOW_LOAD_MS = 8_000;
@@ -21,7 +22,7 @@ export function SkeletonList({ count = 3 }: { count?: number }) {
     return () => clearTimeout(t);
   }, []);
   return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel={slow ? emptyCopy.slowLoad : 'Loading your schedule'}>
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={slow ? emptyCopy.slowLoad : t('loadingSchedule')}>
       {HEIGHTS.slice(0, count).map((h, i) => (
         <SkeletonCard key={i} height={h} color={colors.surface} />
       ))}

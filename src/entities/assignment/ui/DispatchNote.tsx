@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { t } from '../i18n';
 import { cardChrome, fonts, space, useTheme } from '../../../shared/ui/theme';
 
 /** Notes from dispatch: a small card with a note icon, between Route and Vehicle on the job screen. */
@@ -9,7 +10,7 @@ export function DispatchNote({ text }: { text: string }) {
     <View
       style={[styles.card, { backgroundColor: colors.surface }, cardChrome(colors, scheme)]}
       accessible
-      accessibilityLabel={`Note from dispatch: ${text}`}
+      accessibilityLabel={t('dispatchNote.a11yLabel', { text })}
     >
       <View style={[styles.icon, { backgroundColor: colors.surface2 }]}>
         <NoteIcon color={colors.inkMuted} />

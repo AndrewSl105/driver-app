@@ -5,6 +5,7 @@ import { errorCode, userMessage } from '../../api/errors';
 import { actionCopy } from '../../lib/copy';
 import { useThemeOptional } from '../theme';
 import { ErrorScreen } from './EmptyState';
+import { t } from '../../i18n';
 
 /**
  * A render crash never shows a red screen or a stack trace. The driver sees what happened, that their
@@ -52,7 +53,7 @@ export function CrashScreen({
         body={m.body}
         primary={{ label: actionCopy.reload, onPress: onReload }}
         secondary={{ label: actionCopy.backToList, onPress: onBack }}
-        code={`Error code ${code}`}
+        code={t('errors.codeLabel', { code })}
         systemFont={systemFont}
         safeArea
       />

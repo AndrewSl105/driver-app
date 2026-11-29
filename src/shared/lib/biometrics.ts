@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 /**
  * Biometric unlock, behind one interface.
  *
@@ -16,7 +17,8 @@ export type BiometricResult = { success: true } | { success: false; error: 'not_
 
 export interface BiometricService {
   isAvailable(): Promise<boolean>;
-  label: 'Face ID';
+  /** What the device calls its biometric unlock, for button labels. */
+  label: string;
   authenticate(): Promise<BiometricResult>;
 }
 
@@ -62,7 +64,7 @@ export const faceIdPrompt = {
 
 const mockBiometrics: BiometricService = {
   isAvailable: async () => true,
-  label: 'Face ID',
+  label: t('faceId'),
   authenticate() {
     // Already showing: join the open prompt instead of stacking a second one.
     if (pending && state.open) {

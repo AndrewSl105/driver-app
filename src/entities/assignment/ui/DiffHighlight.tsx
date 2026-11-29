@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import type { AssignmentChange } from '../model/types';
+import { t } from '../i18n';
 import { CHANGE_LABEL, formatChangeValue } from '../model/changeCopy';
 import { easing, fonts, functional, motion, radius, space, useTheme } from '../../../shared/ui/theme';
 
@@ -48,17 +49,17 @@ function DiffRow({ change, delay, play }: { change: AssignmentChange; delay: num
 
   useEffect(() => {
     if (!animate) return;
-    const t = (to: number, duration: number) => withTiming(to, { duration, easing: easing.out, ...functional });
+    const ease = (to: number, duration: number) => withTiming(to, { duration, easing: easing.out, ...functional });
     // Flash: up fast, hold until ~70 %, ease back (1600 ms in all).
     flash.set(
       withDelay(
         delay,
-        withSequence(t(1, motion.flash * 0.12), withDelay(motion.flash * 0.58, t(0, motion.flash * 0.3))),
+        withSequence(ease(1, motion.flash * 0.12), withDelay(motion.flash * 0.58, ease(0, motion.flash * 0.3))),
       ),
     );
-    strike.set(withDelay(delay + motion.strikeDelay, t(1, motion.strike)));
-    arrow.set(withDelay(delay + motion.arrowDelay, t(1, motion.base)));
-    next.set(withDelay(delay + motion.newValueDelay, t(1, motion.newValue)));
+    strike.set(withDelay(delay + motion.strikeDelay, ease(1, motion.strike)));
+    arrow.set(withDelay(delay + motion.arrowDelay, ease(1, motion.base)));
+    next.set(withDelay(delay + motion.newValueDelay, ease(1, motion.newValue)));
   }, [animate, delay, flash, strike, arrow, next]);
 
   const s2 = colors.surface2;
@@ -74,7 +75,7 @@ function DiffRow({ change, delay, play }: { change: AssignmentChange; delay: num
   const to = formatChangeValue(change.to);
 
   return (
-    <Animated.View style={[styles.row, rowStyle]} accessible accessibilityLabel={`${label} changed from ${from} to ${to}`}>
+    <Animated.View style={[styles.row, rowStyle]} accessible accessibilityLabel={t('diff.a11yLabel', { label, from, to })}>
       <Animated.View pointerEvents="none" style={[styles.ring, { borderColor: colors.warn }, ringStyle]} />
       <Text style={[styles.label, { color: colors.inkMuted }]}>{label}</Text>
       <View style={styles.values}>

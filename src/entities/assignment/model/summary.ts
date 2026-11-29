@@ -1,5 +1,7 @@
 import { ON_TIME_TOLERANCE_MIN } from './itinerary';
 import { completionDelayMinutes, parseWallClock } from './schedule';
+import { plural } from '../../../shared/lib/i18n';
+import { t } from '../i18n';
 import type { Assignment, AssignmentType } from './types';
 
 /** Copy about a day's jobs. Pure, so the tests can check it. */
@@ -23,19 +25,22 @@ export function daySummary(jobs: readonly Assignment[]): DaySummary {
 
 /** "3 trips · 147 passengers · on time." */
 export function daySummaryLine({ trips, passengers, late }: DaySummary): string {
-  const t = `${trips} trip${trips === 1 ? '' : 's'}`;
-  const p = `${passengers} passenger${passengers === 1 ? '' : 's'}`;
-  const punctual = late === 0 ? 'on time' : trips - late > 0 ? `${trips - late} on time, ${late} late` : 'all late';
-  return `${t} · ${p} · ${punctual}.`;
+  const punctual =
+    late === 0 ? t('summary.onTime') : trips - late > 0 ? t('summary.someLate', { onTime: trips - late, late }) : t('summary.allLate');
+  return t('summary.line', {
+    trips: t(`summary.trips${plural(trips)}`, { n: trips }),
+    passengers: t(`summary.passengers${plural(passengers)}`, { n: passengers }),
+    punctual,
+  });
 }
 
 /** "the 14:30 Northfield Mfg. shuttle" — how a removed job is named to the driver. */
 export function jobPhrase(job: { start: string; client: string; type: AssignmentType }): string {
-  let time = '';
+  const type = t(`summary.type.${job.type}`);
   try {
-    time = `${parseWallClock(job.start).time} `;
+    return t('summary.jobPhrase', { time: parseWallClock(job.start).time, client: job.client, type });
   } catch {
     // keep it without the time
+    return t('summary.jobPhraseNoTime', { client: job.client, type });
   }
-  return `the ${time}${job.client} ${job.type}`;
 }

@@ -1,12 +1,13 @@
+import { t } from '../i18n';
 import type { DriverReport, ReportCode } from './types';
 
 export const REPORT_CODES: readonly ReportCode[] = ['delay_10', 'traffic', 'breakdown', 'passenger_issue'];
 
 export const REPORT_LABEL: Record<ReportCode, string> = {
-  delay_10: 'Running ~10 min late',
-  traffic: 'Stuck in traffic',
-  breakdown: 'Bus breakdown',
-  passenger_issue: 'Passenger issue',
+  delay_10: t('report.delay_10'),
+  traffic: t('report.traffic'),
+  breakdown: t('report.breakdown'),
+  passenger_issue: t('report.passenger_issue'),
 };
 
 /** Same report again within this window is treated as an accidental double tap. */

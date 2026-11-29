@@ -22,6 +22,9 @@ import { haptics } from '../../../shared/lib/haptics';
 import { fonts, functional, radius, space, useTheme } from '../../../shared/ui/theme';
 import { voiceReplies } from '../model/voiceReplies';
 import { VoiceWaveform } from './VoiceWaveform';
+import { actionCopy } from '../../../shared/lib/copy';
+import { t as sharedT } from '../../../shared/i18n';
+import { t } from '../i18n';
 
 export const VOICE_SHEET_ID = 'voice';
 const UNDO_MS = 3000;
@@ -50,7 +53,7 @@ interface Shown {
 }
 
 const INITIAL: Shown = {
-  state: { tone: 'listening', text: 'Listening…' },
+  state: { tone: 'listening', text: t('sheet.state.listening') },
   transcript: '',
   final: false,
   card: null,
@@ -135,7 +138,7 @@ export function VoiceSheet({
   };
 
   const listen = useCallback(
-    (state: Shown['state'] = { tone: 'listening', text: 'Listening…' }, reset = true) => {
+    (state: Shown['state'] = { tone: 'listening', text: t('sheet.state.listening') }, reset = true) => {
       if (closed.current) return;
       if (reset) {
         clearClose();
@@ -178,7 +181,7 @@ export function VoiceSheet({
           undoRef.current = undo;
           setShown((s) => ({
             ...s,
-            state: { tone: 'done', text: plan.effect.type === 'checkin' ? 'Done' : 'Sent to dispatch' },
+            state: { tone: 'done', text: plan.effect.type === 'checkin' ? t('sheet.state.done') : t('sheet.state.sent') },
             card: { ...plan.card, reportId },
             cardKey: bump(s),
             reply: reply(plan.reply),
@@ -194,7 +197,7 @@ export function VoiceSheet({
           setAwaiting(cmd);
           setShown((s) => ({
             ...s,
-            state: { tone: 'ask', text: 'Say “yes” or “no”' },
+            state: { tone: 'ask', text: t('sheet.state.ask') },
             card: plan.card,
             cardKey: bump(s),
             reply: reply(plan.reply),
@@ -211,7 +214,7 @@ export function VoiceSheet({
           }
           setShown((s) => ({
             ...s,
-            state: plan.card.tone === 'muted' ? { tone: 'miss', text: 'Not now' } : { tone: 'done', text: plan.call ? 'Calling' : 'Answer' },
+            state: plan.card.tone === 'muted' ? { tone: 'miss', text: t('sheet.state.notNow') } : { tone: 'done', text: plan.call ? t('sheet.state.calling') : t('sheet.state.answer') },
             card: plan.card,
             cardKey: bump(s),
             reply: reply(plan.reply),
@@ -225,7 +228,7 @@ export function VoiceSheet({
         case 'none':
           setShown((s) => ({
             ...s,
-            state: { tone: 'miss', text: 'Didn’t catch that' },
+            state: { tone: 'miss', text: t('sheet.state.missed') },
             card: plan.card,
             cardKey: bump(s),
             reply: reply(plan.reply),
@@ -248,10 +251,10 @@ export function VoiceSheet({
       if (!yes) {
         setShown((s) => ({
           ...s,
-          state: { tone: 'miss', text: 'Cancelled' },
-          card: { tone: 'muted', icon: 'info', title: 'Nothing sent', sub: 'You said no' },
+          state: { tone: 'miss', text: t('sheet.state.cancelled') },
+          card: { tone: 'muted', icon: 'info', title: t('sheet.cancelled.title'), sub: t('sheet.cancelled.sub') },
           cardKey: s.cardKey + 1,
-          reply: reply('Okay, cancelled.'),
+          reply: reply(t('sheet.cancelled.reply')),
           buttons: null,
         }));
         closeIn(1400);
@@ -267,10 +270,10 @@ export function VoiceSheet({
         act.reportBreakdown();
         setShown((s) => ({
           ...s,
-          state: { tone: 'done', text: 'Sent to dispatch' },
-          card: { tone: 'danger', icon: 'breakdown', title: 'Breakdown reported', sub: 'Dispatch will call you right away' },
+          state: { tone: 'done', text: t('sheet.state.sent') },
+          card: { tone: 'danger', icon: 'breakdown', title: t('sheet.breakdown.title'), sub: t('sheet.breakdown.sub') },
           cardKey: s.cardKey + 1,
-          reply: reply('Breakdown reported. Dispatch will call you. Stay with the bus.'),
+          reply: reply(t('sheet.breakdown.reply')),
           buttons: null,
         }));
       } else {
@@ -278,10 +281,10 @@ export function VoiceSheet({
         haptics.tripCompleted();
         setShown((s) => ({
           ...s,
-          state: { tone: 'done', text: 'Done' },
-          card: { tone: 'success', icon: 'complete', title: 'Trip completed', sub: 'Sent to dispatch' },
+          state: { tone: 'done', text: t('sheet.state.done') },
+          card: { tone: 'success', icon: 'complete', title: t('sheet.completed.title'), sub: t('sheet.completed.sub') },
           cardKey: s.cardKey + 1,
-          reply: reply('Trip completed. Good job.'),
+          reply: reply(t('sheet.completed.reply')),
           buttons: null,
         }));
       }
@@ -299,7 +302,7 @@ export function VoiceSheet({
       if (!heard) {
         if (awaiting) {
           // Silence while asking: keep waiting (only yes / no, or the buttons, end it).
-          patch({ state: { tone: 'ask', text: 'Say “yes” or “no”' } });
+          patch({ state: { tone: 'ask', text: t('sheet.state.ask') } });
           recognizer.start();
         } else if (!inUndoWindow) {
           patch({ transcript: '', final: true });
@@ -315,7 +318,7 @@ export function VoiceSheet({
           answerConfirm(cmd.intent === 'yes');
           return;
         }
-        patch({ state: { tone: 'ask', text: 'Say “yes” or “no”' }, reply: reply('Please say yes or no.') });
+        patch({ state: { tone: 'ask', text: t('sheet.state.ask') }, reply: reply(t('sheet.pleaseYesNo')) });
         recognizer.start();
         return;
       }
@@ -328,10 +331,25 @@ export function VoiceSheet({
         if (undo && inUndoWindow) {
           undo();
           haptics.voiceAction();
-          setShown((s) => ({ ...s, state: { tone: 'done', text: 'Undone' }, card: { tone: 'muted', icon: 'undo', title: 'Undone', sub: 'Nothing was kept' }, cardKey: s.cardKey + 1, reply: reply('Undone.'), buttons: null, countdownKey: null }));
+          setShown((s) => ({
+            ...s,
+            state: { tone: 'done', text: t('sheet.state.undone') },
+            card: { tone: 'muted', icon: 'undo', title: t('sheet.undone.title'), sub: t('sheet.undone.sub') },
+            cardKey: s.cardKey + 1,
+            reply: reply(t('sheet.undone.reply')),
+            buttons: null,
+            countdownKey: null,
+          }));
           closeIn(1200);
         } else {
-          setShown((s) => ({ ...s, state: { tone: 'miss', text: 'Nothing to undo' }, card: null, reply: reply('There’s nothing to undo.'), buttons: null, countdownKey: null }));
+          setShown((s) => ({
+            ...s,
+            state: { tone: 'miss', text: t('sheet.state.nothingToUndo') },
+            card: null,
+            reply: reply(t('sheet.nothingToUndoReply')),
+            buttons: null,
+            countdownKey: null,
+          }));
           closeIn(1600);
         }
         return;
@@ -350,16 +368,16 @@ export function VoiceSheet({
   // ---- recognizer wiring: once per mount
   useEffect(() => {
     closed.current = false;
-    recognizer.onPartial((t) => {
-      if (!closed.current) patch({ transcript: t, final: false, ...(pending.current ? { state: { tone: 'listening', text: 'Listening for yes or no…' } } : {}) });
+    recognizer.onPartial((text) => {
+      if (!closed.current) patch({ transcript: text, final: false, ...(pending.current ? { state: { tone: 'listening', text: t('sheet.state.listeningYesNo') } } : {}) });
     });
-    recognizer.onFinal((t) => handleFinal(t));
+    recognizer.onFinal((text) => handleFinal(text));
     recognizer.start(); // the state already starts at "Listening…"
     const q = demoQueue.take();
-    const t = q ? setTimeout(() => phrasePicker.say(q), 500) : null;
+    const timer = q ? setTimeout(() => phrasePicker.say(q), 500) : null;
     return () => {
       closed.current = true;
-      if (t) clearTimeout(t);
+      if (timer) clearTimeout(timer);
       clearClose();
       recognizer.stop();
       recognizer.onPartial(() => {});
@@ -370,12 +388,13 @@ export function VoiceSheet({
   }, []);
   // Keep the final handler current (it closes over fresh callbacks).
   useEffect(() => {
-    recognizer.onFinal((t) => handleFinal(t));
+    recognizer.onFinal((text) => handleFinal(text));
   }, [handleFinal]);
 
   const undoTap = () => {
     const undo = undoRef.current;
     if (!undo) return;
+    // A parser input, not display text: it must match the "undo" rule in parseCommand.
     handleFinal('Undo');
   };
 
@@ -386,8 +405,14 @@ export function VoiceSheet({
     const queued = outbox.some((o) => o.opId === id);
     const report = a.reports?.find((r) => r.id === id);
     const offset = parseWallClock(a.start.time).offsetMinutes;
-    const delivery = queued ? (offline ? 'Waiting for signal' : 'Sending…') : report ? `Delivered · ${formatClockAt(report.at, offset)}` : 'Delivered';
-    sub = [delivery, sub].filter(Boolean).join(' · ');
+    const delivery = queued
+      ? offline
+        ? t('sheet.delivery.waiting')
+        : t('sheet.delivery.sending')
+      : report
+        ? t('sheet.delivery.deliveredAt', { time: formatClockAt(report.at, offset) })
+        : t('sheet.delivery.delivered');
+    sub = sub ? t('sheet.delivery.withSub', { delivery, sub }) : delivery;
   }
 
   const stateColor = { listening: colors.accentSky, done: colors.success, ask: colors.danger, miss: colors.inkMuted }[shown.state.tone];
@@ -403,7 +428,7 @@ export function VoiceSheet({
 
       <View style={styles.transcriptBox}>
         <Text style={[styles.transcript, { color: colors.ink }]} accessibilityLiveRegion="polite">
-          {shown.final ? (shown.transcript ? `“${shown.transcript}”` : '') : shown.transcript}
+          {shown.final ? (shown.transcript ? t('sheet.transcript', { text: shown.transcript }) : '') : shown.transcript}
           {!shown.final && listening ? <Caret color={colors.accentSky} /> : null}
         </Text>
       </View>
@@ -422,12 +447,12 @@ export function VoiceSheet({
       ) : null}
 
       {shown.buttons === 'undo' ? (
-        <SheetButton label="Undo" onPress={undoTap} bg={colors.surface2} fg={colors.ink} />
+        <SheetButton label={t('sheet.buttons.undo')} onPress={undoTap} bg={colors.surface2} fg={colors.ink} />
       ) : shown.buttons === 'confirm' ? (
         <View style={styles.btnRow}>
-          <SheetButton label="No" onPress={() => answerConfirm(false)} bg={colors.surface2} fg={colors.ink} flex />
+          <SheetButton label={t('sheet.buttons.no')} onPress={() => answerConfirm(false)} bg={colors.surface2} fg={colors.ink} flex />
           <SheetButton
-            label="Yes"
+            label={t('sheet.buttons.yes')}
             onPress={() => answerConfirm(true)}
             bg={shown.confirmTone === 'danger' ? colors.danger : colors.success}
             fg="#ffffff"
@@ -435,7 +460,7 @@ export function VoiceSheet({
           />
         </View>
       ) : shown.buttons === 'retry' ? (
-        <SheetButton label="Try again" onPress={() => listen()} bg={colors.surface2} fg={colors.ink} />
+        <SheetButton label={actionCopy.tryAgain} onPress={() => listen()} bg={colors.surface2} fg={colors.ink} />
       ) : null}
 
       {showPicker ? <PhrasePicker /> : null}
@@ -479,11 +504,11 @@ function IntentCard({ card, sub }: { card: VoiceCard; sub: string }) {
     success: { bg: colors.success, fg: '#ffffff' },
     muted: { bg: colors.line, fg: colors.ink },
   };
-  const t = tile[card.tone];
+  const tint = tile[card.tone];
   return (
-    <Animated.View style={[styles.card, { backgroundColor: colors.surface2 }, style]} accessible accessibilityLabel={`${card.title}. ${sub}`}>
-      <View style={[styles.icon, { backgroundColor: t.bg }]}>
-        <MaterialCommunityIcons name={ICON[card.icon]} size={24} color={t.fg} />
+    <Animated.View style={[styles.card, { backgroundColor: colors.surface2 }, style]} accessible accessibilityLabel={sharedT('joinTitleBody', { title: card.title, body: sub })}>
+      <View style={[styles.icon, { backgroundColor: tint.bg }]}>
+        <MaterialCommunityIcons name={ICON[card.icon]} size={24} color={tint.fg} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[styles.cardTitle, { color: colors.ink }]}>{card.title}</Text>
@@ -528,7 +553,7 @@ function PhrasePicker() {
   };
   return (
     <View style={[styles.picker, { borderColor: colors.line }]}>
-      <Text style={[styles.pickerLabel, { color: colors.inkMuted }]}>Demo · pick what the driver says</Text>
+      <Text style={[styles.pickerLabel, { color: colors.inkMuted }]}>{t('sheet.picker.label')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
         {DEMO_PHRASES.map((p) => (
           <PhraseChip key={p} phrase={p} onPress={() => phrasePicker.say(p)} />
@@ -539,14 +564,14 @@ function PhrasePicker() {
           value={text}
           onChangeText={setText}
           onSubmitEditing={say}
-          placeholder="Type what the driver says"
+          placeholder={t('sheet.picker.placeholder')}
           placeholderTextColor={colors.inkMuted}
           returnKeyType="send"
           autoCorrect={false}
           style={[styles.sayInput, { borderColor: colors.line, color: colors.ink, backgroundColor: colors.surface }]}
-          accessibilityLabel="Type what the driver says"
+          accessibilityLabel={t('sheet.picker.placeholder')}
         />
-        <SheetButton label="Say" onPress={say} bg={colors.brand} fg={colors.onBrand} />
+        <SheetButton label={t('sheet.buttons.say')} onPress={say} bg={colors.brand} fg={colors.onBrand} />
       </View>
     </View>
   );
@@ -558,7 +583,7 @@ export function PhraseChip({ phrase, onPress }: { phrase: string; onPress: () =>
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Say: ${phrase}`}
+      accessibilityLabel={t('sheet.picker.chipA11y', { phrase })}
       style={({ pressed }) => [styles.chip, { borderColor: colors.line, backgroundColor: pressed ? colors.surface2 : colors.surface }]}
     >
       <Text style={[styles.chipText, { color: colors.ink }]}>{phrase}</Text>

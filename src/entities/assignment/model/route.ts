@@ -1,3 +1,5 @@
+import { plural } from '../../../shared/lib/i18n';
+import { t } from '../i18n';
 import { plannedStopTimes } from './itinerary';
 import { splitPlace } from './place';
 import { dateKeyAt, daysBetween, durationMinutes, formatDuration, parseWallClock } from './schedule';
@@ -92,7 +94,7 @@ export function buildRoute(a: Pick<Assignment, 'start' | 'end' | 'itinerary'>): 
       location: a.end.location,
     },
     durationMinutes: minutes,
-    summary: `${formatDuration(minutes)} · ${n === 0 ? 'direct' : n === 1 ? '1 stop' : `${n} stops`}`,
+    summary: t('route.summary', { duration: formatDuration(minutes), stops: n === 0 ? t('route.direct') : t(`route.stops${plural(n)}`, { n }) }),
   };
 }
 

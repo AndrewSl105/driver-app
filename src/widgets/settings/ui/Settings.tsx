@@ -8,11 +8,13 @@ import { useToast } from '../../../shared/ui/SheetHost';
 import { space, useTheme, type ThemePreference } from '../../../shared/ui/theme';
 import { useSpeakReplies, voiceReplies } from '../../../features/voice-control';
 import { Segmented } from '../../../shared/ui/Segmented';
+import { t } from '../i18n';
+import { actionCopy } from '../../../shared/lib/copy';
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'day', label: 'Day' },
-  { value: 'night', label: 'Night' },
+  { value: 'auto', label: t('theme.auto') },
+  { value: 'day', label: t('theme.day') },
+  { value: 'night', label: t('theme.night') },
 ];
 
 /**
@@ -25,9 +27,9 @@ export function SettingsRows() {
     <>
       <View style={styles.themeRow}>
         <Txt variant="label" color={colors.inkMuted}>
-          Theme
+          {t('theme.label')}
         </Txt>
-        <Segmented options={THEME_OPTIONS} value={preference} onChange={setPreference} label="Theme" />
+        <Segmented options={THEME_OPTIONS} value={preference} onChange={setPreference} label={t('theme.label')} />
       </View>
       <FaceIdSetting />
       <KeepAwakeSetting />
@@ -46,7 +48,7 @@ export function SettingsSheet({ driverName, onLogout }: { driverName: string; on
         </Txt>
       ) : null}
       <SettingsRows />
-      <Button label="Log out" variant="secondary" onPress={onLogout} />
+      <Button label={actionCopy.logOut} variant="secondary" onPress={onLogout} />
     </View>
   );
 }
@@ -61,7 +63,7 @@ function FaceIdSetting() {
   const change = async (next: boolean) => {
     if (!next) {
       await setBiometricEnabled(false);
-      toast({ text: 'Face ID unlock is off' });
+      toast({ text: t('faceId.off') });
       return;
     }
     setBusy(true);
@@ -69,19 +71,19 @@ function FaceIdSetting() {
     setBusy(false);
     if (r.success) {
       await setBiometricEnabled(true);
-      toast({ text: 'Face ID unlock is on' });
+      toast({ text: t('faceId.on') });
     }
   };
   return (
     <View style={styles.switchRow}>
-      <Txt variant="bodyLg">Unlock with Face ID</Txt>
+      <Txt variant="bodyLg">{t('faceId.title')}</Txt>
       <Switch
         value={on || busy}
         onValueChange={change}
         disabled={busy}
         trackColor={{ true: colors.brand, false: colors.line }}
-        accessibilityLabel="Unlock with Face ID"
-        accessibilityHint="Simulated in this demo. Skips the password at the start of a shift"
+        accessibilityLabel={t('faceId.title')}
+        accessibilityHint={t('faceId.hint')}
       />
     </View>
   );
@@ -93,13 +95,13 @@ function KeepAwakeSetting() {
   const on = useKeepAwakeSetting();
   return (
     <View style={styles.switchRow}>
-      <Txt variant="bodyLg">Keep screen on during trips</Txt>
+      <Txt variant="bodyLg">{t('keepAwake.title')}</Txt>
       <Switch
         value={on}
         onValueChange={keepAwakeSetting.set}
         trackColor={{ true: colors.brand, false: colors.line }}
-        accessibilityLabel="Keep screen on during trips"
-        accessibilityHint="The screen won't dim or lock while a trip is under way"
+        accessibilityLabel={t('keepAwake.title')}
+        accessibilityHint={t('keepAwake.hint')}
       />
     </View>
   );
@@ -111,13 +113,13 @@ function SpeakRepliesSetting() {
   const on = useSpeakReplies();
   return (
     <View style={styles.switchRow}>
-      <Txt variant="bodyLg">Speak voice replies</Txt>
+      <Txt variant="bodyLg">{t('speakReplies.title')}</Txt>
       <Switch
         value={on}
         onValueChange={voiceReplies.set}
         trackColor={{ true: colors.brand, false: colors.line }}
-        accessibilityLabel="Speak voice replies"
-        accessibilityHint="Reads the voice command replies aloud"
+        accessibilityLabel={t('speakReplies.title')}
+        accessibilityHint={t('speakReplies.hint')}
       />
     </View>
   );

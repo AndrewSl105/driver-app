@@ -28,12 +28,13 @@ import { RouteCard } from '../../../widgets/route-card';
 import { useTripKeepAwake } from '../../../features/keep-awake';
 import { ErrorScreen, SectionEmpty, SkeletonList } from '../../../shared/ui/states';
 import { fonts, space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 
-const BLOCK_MESSAGE = {
-  needs_ack: 'Confirm the dispatch change first',
-  other_job_active: 'Finish your current job before starting this one',
-} as const;
+const BLOCK_MESSAGE: Record<'needs_ack' | 'other_job_active', string> = {
+  needs_ack: t('blocked.needsAck'),
+  other_job_active: t('blocked.otherJobActive'),
+};
 
 export function AssignmentDetailsPage() {
   const { id, voice } = useLocalSearchParams<{ id: string; voice?: string }>();
@@ -128,7 +129,7 @@ export function AssignmentDetailsPage() {
       sheet.open({
         id: VOICE_SHEET_ID,
         blocking,
-        accessibilityLabel: 'Voice command',
+        accessibilityLabel: t('sheets.voice'),
         onDismiss: () => {
           voiceOpen.current = false;
         },
@@ -167,7 +168,7 @@ export function AssignmentDetailsPage() {
 
   const voiceA11y = canVoice
     ? {
-        accessibilityActions: [{ name: 'voice', label: 'Voice command' }],
+        accessibilityActions: [{ name: 'voice', label: t('sheets.voice') }],
         onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => {
           if (e.nativeEvent.actionName === 'voice') openVoice();
         },
@@ -186,7 +187,7 @@ export function AssignmentDetailsPage() {
     const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
     return (
       <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
-        <JobHeader title={gone?.client ?? 'Job'} />
+        <JobHeader title={gone?.client ?? t('header.fallbackTitle')} />
         <View style={[panelStyle(colors.bg), styles.panel]}>
           {hydrated ? (
             <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, paddingBottom: insets.bottom + space[6] }]}>
@@ -225,7 +226,7 @@ export function AssignmentDetailsPage() {
       id: BOARDING_SHEET_ID,
       priority: BOARDING_SHEET_PRIORITY,
       blocking: true,
-      accessibilityLabel: 'How many passengers boarded',
+      accessibilityLabel: t('sheets.boarding'),
       onDismiss: () => setBoardingFor(null),
       render: () => (
         <LiveBoardingSheet
@@ -253,7 +254,7 @@ export function AssignmentDetailsPage() {
           <ScrollView contentContainerStyle={[styles.content, { paddingBottom: canVoice ? barSpace : insets.bottom + 112 }]}>
             {replay ? <DiffHighlight changes={replay} /> : null}
 
-            <ZoneLabel left="Now" />
+            <ZoneLabel left={t('zones.now')} />
             <NowCard
               assignment={a}
               now={now}
@@ -267,17 +268,17 @@ export function AssignmentDetailsPage() {
             {/* The itinerary always holds pickup and drop-off; with nothing between them it's a direct transfer. */}
             {a.itinerary.length <= 2 ? (
               <>
-                <ZoneLabel left="Stops" />
+                <ZoneLabel left={t('zones.stops')} />
                 <SectionEmpty icon="route" title={emptyCopy.directTransfer.title} text={emptyCopy.directTransfer.body} />
               </>
             ) : (
               <>
-                <ZoneLabel left="Stops" right={`${passedCount} of ${a.itinerary.length} done`} />
+                <ZoneLabel left={t('zones.stops')} right={t('zones.stopsDone', { done: passedCount, total: a.itinerary.length })} />
                 <StopsList assignment={a} flash={flash} />
               </>
             )}
 
-            <ZoneLabel left="Need help?" right="Dispatch sees it instantly" />
+            <ZoneLabel left={t('zones.help')} right={t('zones.helpNote')} />
             <DispatchPanel
               assignment={a}
               dispatchPhone={dispatchPhone}
@@ -298,19 +299,19 @@ export function AssignmentDetailsPage() {
       {next && next !== 'completed' ? (
         <SlideToConfirm
           label={NEXT_ACTION_LABEL[a.status] ?? ''}
-          confirmedLabel={next === 'in_progress' ? 'Count passengers' : STATUS_LABEL[next]}
-          blockedReason={blockedText ?? (boardingFor !== null ? 'Counting passengers…' : null)}
+          confirmedLabel={next === 'in_progress' ? t('status.countPassengers') : STATUS_LABEL[next]}
+          blockedReason={blockedText ?? (boardingFor !== null ? t('status.counting') : null)}
           onConfirm={() => (next === 'in_progress' ? openBoarding() : advanceStatus(a.id, next))}
         />
       ) : null}
       {a.status === 'completed' ? (
         <Txt variant="bodyLg" color={colors.success}>
-          ✓ Trip completed{a.boarded !== undefined ? ` · ${a.boarded} on board` : ''}
+          {a.boarded !== undefined ? t('status.completedOnBoard', { boarded: a.boarded }) : t('status.completed')}
         </Txt>
       ) : null}
       {pending > 0 ? (
         <Txt variant="caption" color={colors.inkMuted} style={{ marginTop: space[3] }}>
-          Saved on this phone · sending to dispatch…
+          {t('status.pending')}
         </Txt>
       ) : null}
     </Card>
@@ -318,7 +319,7 @@ export function AssignmentDetailsPage() {
 
   const dispatch = (
     <>
-      <ZoneLabel left="Need help?" right="Dispatch sees it instantly" />
+      <ZoneLabel left={t('zones.help')} right={t('zones.helpNote')} />
       <DispatchPanel assignment={a} dispatchPhone={dispatchPhone} now={now} animate={focused} />
     </>
   );
@@ -332,7 +333,7 @@ export function AssignmentDetailsPage() {
 
           {replay ? (
             <>
-              <SectionLabel>Just changed by dispatch</SectionLabel>
+              <SectionLabel>{t('zones.justChanged')}</SectionLabel>
               <DiffHighlight changes={replay} />
             </>
           ) : null}
@@ -340,12 +341,12 @@ export function AssignmentDetailsPage() {
           {(
             <>
               {/* Route: pickup → stops → drop-off in one block; nothing else repeats these places or times. */}
-              <ZoneLabel left="Route" right={route.summary} />
+              <ZoneLabel left={t('zones.route')} right={route.summary} />
               <RouteCard route={route} pickupPlace={a.start.place} showNavigate={a.status !== 'completed'} />
 
               {a.notes ? <DispatchNote text={a.notes} /> : null}
 
-              <SectionLabel>Vehicle</SectionLabel>
+              <SectionLabel>{t('zones.vehicle')}</SectionLabel>
               <VehicleCard assignment={a} />
 
               {a.status !== 'completed' ? dispatch : null}

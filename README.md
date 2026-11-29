@@ -370,7 +370,8 @@ src/
                      and the cards that show a job (HeroCard, CompactCard, StopsList, VehicleCard, DiffHighlight…)
                    session: types, guard, AuthContext, login/logout api, keychain session store
   shared/          api (request client, error model: classify + userMessage + backoff, debug switches),
-                   config (API URL, sync interval), lib (biometrics seam, haptics, phone, copy, storage),
+                   config (API URL, sync interval), lib (biometrics seam, haptics, phone, copy, i18n, storage),
+                   i18n (shared text: errors, actions, empty states),
                    ui (theme + tokens, components, SheetHost, SlideToConfirm, states/, icons/)
 tests/             unit tests for the pure modules
 scripts/
@@ -382,6 +383,13 @@ An entity also has `core.ts`: the platform-free part of its API (types and rules
 `index.ts` re-exports it. Platform-free code (pure feature models, the node tests) imports
 `core.ts`, so the tests compile without React Native. `shared` has no barrels: import the module itself.
 Imports stay relative, not `@/` aliases, because the tests are compiled by plain `tsc` and run in node.
+
+**Text.** No user-facing string is written in code. Every slice that shows text has `i18n/en.json` and an
+`i18n/index.ts` that exports `t = createT(en)` (`shared/lib/i18n`). `t('welcome.switchAccount', { name })`
+is type-checked against the JSON, so a missing or misspelt key fails the typecheck. Sentences are
+`{placeholder}` templates, plurals are `_one` / `_other` keys picked with `plural(n)`. Errors, common
+actions and empty states live once, in `src/shared/i18n/en.json`. Only English for now: a second
+language is another JSON file per slice plus a locale switch in `createT`.
 
 ## Mock API
 

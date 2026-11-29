@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Assignment, AssignmentStatus } from './types';
 
 /** The only allowed order. A driver can move one step forward at a time. */
@@ -10,19 +11,19 @@ export const STATUS_FLOW: readonly AssignmentStatus[] = [
 ];
 
 export const STATUS_LABEL: Record<AssignmentStatus, string> = {
-  not_started: 'Not started',
-  on_the_way: 'On the way',
-  arrived_at_pickup: 'Arrived at pickup',
-  in_progress: 'In progress',
-  completed: 'Completed',
+  not_started: t('status.not_started'),
+  on_the_way: t('status.on_the_way'),
+  arrived_at_pickup: t('status.arrived_at_pickup'),
+  in_progress: t('status.in_progress'),
+  completed: t('status.completed'),
 };
 
 /** Label for the single primary button that moves the job to the next step. */
 export const NEXT_ACTION_LABEL: Record<AssignmentStatus, string | null> = {
-  not_started: "I'm on the way",
-  on_the_way: 'Arrived at pickup',
-  arrived_at_pickup: 'Start trip',
-  in_progress: 'Complete trip',
+  not_started: t('nextAction.not_started'),
+  on_the_way: t('nextAction.on_the_way'),
+  arrived_at_pickup: t('nextAction.arrived_at_pickup'),
+  in_progress: t('nextAction.in_progress'),
   completed: null,
 };
 

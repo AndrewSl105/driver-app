@@ -7,6 +7,7 @@ import { CountdownRing } from '../../../shared/ui/CountdownRing';
 import { haptics } from '../../../shared/lib/haptics';
 import { ReportIcon } from './ReportIcons';
 import { fonts, radius, space, tripMotion, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 /**
  * Mock only: the server has no "seen" signal, so "Seen by dispatch ✓" is shown this long after the
@@ -14,12 +15,8 @@ import { fonts, radius, space, tripMotion, useTheme } from '../../../shared/ui/t
  */
 export const MOCK_SEEN_DELAY_MS = 1700;
 
-export const REPORT_TITLE: Record<ReportCode, string> = {
-  delay_10: 'Running late',
-  traffic: 'Stuck in traffic',
-  passenger_issue: 'Passenger issue',
-  breakdown: 'Breakdown',
-};
+/** The short name of a report: tile label, sheet title, toast. */
+export const reportTitle = (code: ReportCode) => t(`titles.${code}`);
 
 /** Where a sent report stands (shown in the report sheet): Sending… / Waiting for signal → Delivered · 15:41 → Seen. */
 function useReportStatus(code: ReportCode, reportId: string, offsetMinutes: number) {
@@ -38,21 +35,21 @@ function useReportStatus(code: ReportCode, reportId: string, offsetMinutes: numb
   const [seen, setSeen] = useState(false);
   useEffect(() => {
     if (!deliveredAt) return;
-    const t = setTimeout(() => setSeen(true), MOCK_SEEN_DELAY_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setSeen(true), MOCK_SEEN_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [deliveredAt]);
 
   const at = deliveredAt ? formatClockAt(deliveredAt, offsetMinutes) : '';
   let dot = colors.inkMuted;
   let line: string;
   if (pending) {
-    line = offline ? 'Waiting for signal' : 'Sending…';
+    line = offline ? t('status.waiting') : t('status.sending');
     dot = offline ? colors.warn : colors.inkMuted;
   } else if (!seen) {
-    line = `Delivered · ${at}`;
+    line = t('status.delivered', { time: at });
     dot = colors.accentSky;
   } else {
-    line = breakdown ? 'Dispatch will call you within 2 min' : 'Seen by dispatch ✓';
+    line = breakdown ? t('status.breakdownCall') : t('status.seen');
     dot = breakdown ? colors.danger : colors.success;
   }
   return { breakdown, pending, offline, seen, line, dot };
@@ -85,13 +82,13 @@ export function ReportSheet({
 
   // Auto-close, restarted with the short "cancelled" time after an Undo.
   useEffect(() => {
-    const t = setTimeout(onClose, cancelled ? tripMotion.cancelledNotice : tripMotion.popupVisible);
-    return () => clearTimeout(t);
+    const timer = setTimeout(onClose, cancelled ? tripMotion.cancelledNotice : tripMotion.popupVisible);
+    return () => clearTimeout(timer);
   }, [cancelled, onClose]);
 
   const tileBg = cancelled ? colors.surface2 : breakdown ? colors.danger : colors.warn;
-  const title = cancelled ? 'Report cancelled' : breakdown ? 'Breakdown reported' : `${REPORT_TITLE[code]} · sent to dispatch`;
-  const status = cancelled ? 'Dispatch was told to ignore it' : line;
+  const title = cancelled ? t('sheet.cancelled') : breakdown ? t('sheet.breakdown') : t('sheet.sent', { title: reportTitle(code) });
+  const status = cancelled ? t('sheet.ignored') : line;
 
   return (
     <View style={styles.sheet}>
@@ -123,14 +120,14 @@ export function ReportSheet({
               setCancelled(true);
             }}
             accessibilityRole="button"
-            accessibilityLabel="Undo report"
+            accessibilityLabel={t('sheet.undoA11y')}
             style={[styles.sheetUndo, { backgroundColor: colors.surface2 }]}
           >
             <CountdownRing durationMs={tripMotion.undoWindow} size={22} color={colors.ink} track={colors.line} onEnd={() => setUndoOpen(false)} />
-            <Text style={[styles.sheetUndoText, { color: colors.ink }]}>Undo</Text>
+            <Text style={[styles.sheetUndoText, { color: colors.ink }]}>{t('sheet.undo')}</Text>
           </Pressable>
         ) : null}
-        <Button label="Done" size="large" onPress={onClose} style={{ flex: 1 }} />
+        <Button label={t('sheet.done')} size="large" onPress={onClose} style={{ flex: 1 }} />
       </View>
     </View>
   );

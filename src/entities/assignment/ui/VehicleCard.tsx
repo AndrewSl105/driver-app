@@ -1,14 +1,27 @@
 import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { t } from '../i18n';
 import { capacity, plateForSpeech } from '../model/capacity';
 import type { Assignment } from '../model/types';
 import { BusFrontIcon, RouteIcon, SuitcaseIcon, UsersIcon } from '../../../shared/ui/icons/VehicleIcons';
 import { cardChrome, easing, fonts, useTheme } from '../../../shared/ui/theme';
 
 const TYPE = {
-  shuttle: { label: 'Shuttle', sub: 'Employee route', Icon: RouteIcon },
-  transfer: { label: 'Transfer', sub: 'Tour group', Icon: SuitcaseIcon },
+  shuttle: {
+    label: t('vehicleCard.shuttle.label'),
+    sub: t('vehicleCard.shuttle.sub'),
+    a11yLabel: t('vehicleCard.shuttle.a11yLabel'),
+    a11ySub: t('vehicleCard.shuttle.a11ySub'),
+    Icon: RouteIcon,
+  },
+  transfer: {
+    label: t('vehicleCard.transfer.label'),
+    sub: t('vehicleCard.transfer.sub'),
+    a11yLabel: t('vehicleCard.transfer.a11yLabel'),
+    a11ySub: t('vehicleCard.transfer.a11ySub'),
+    Icon: SuitcaseIcon,
+  },
 } as const;
 
 /** EU-style plate colours: the same in Day and Night, like the real plate. */
@@ -30,7 +43,7 @@ export function VehicleCard({ assignment: a }: { assignment: Pick<Assignment, 'b
       <View
         style={styles.row}
         accessible
-        accessibilityLabel={`Bus ${plateForSpeech(a.bus.plate)}, ${type.label.toLowerCase()}, ${type.sub.toLowerCase()}`}
+        accessibilityLabel={t('vehicleCard.a11yLabel', { plate: plateForSpeech(a.bus.plate), type: type.a11yLabel, sub: type.a11ySub })}
       >
         <IconTile>
           <BusFrontIcon color={colors.ink} />

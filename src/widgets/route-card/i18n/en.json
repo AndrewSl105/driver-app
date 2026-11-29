@@ -1,0 +1,19 @@
+{
+  "card": {
+    "pickup": "Pickup",
+    "stop": "Stop",
+    "dropoff": "Drop-off",
+    "navigate": "Navigate to pickup",
+    "showMore_one": "Show {n} more stop",
+    "showMore_other": "Show {n} more stops",
+    "more_one": "+{n} more stop",
+    "more_other": "+{n} more stops"
+  },
+  "row": {
+    "nextDay": "+{n} day",
+    "sub": "{detail} · {label}",
+    "spoken": "{label}: {time}{nextDay}, {name}{detail}",
+    "spokenNextDay": " next day",
+    "spokenDetail": ", {detail}"
+  }
+}

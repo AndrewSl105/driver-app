@@ -1,0 +1,15 @@
+{
+  "alert": {
+    "a11yLabel": "Dispatch changed your job"
+  },
+  "sheet": {
+    "stripe": "⚠ DISPATCH CHANGED YOUR JOB",
+    "title": "{time} · {client}",
+    "confirmSeen": "Confirm you've seen this before you continue.",
+    "confirmSeenMany": "1 of {n} changed jobs. Confirm you've seen this before you continue.",
+    "noDetails": "Details were updated. Check the job.",
+    "gotIt": "Got it",
+    "gotItHint": "Confirms you have seen the change",
+    "gotItOpen": "Got it · open job"
+  }
+}

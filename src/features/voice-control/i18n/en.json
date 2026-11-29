@@ -1,0 +1,165 @@
+{
+  "plan": {
+    "examples": "Try “arrived”, “running late”, “what’s next?”",
+    "notUnderstood": {
+      "title": "Sorry, I didn’t get that",
+      "reply": "Sorry, I didn’t get that."
+    },
+    "reports": {
+      "late": {
+        "title": "Running late",
+        "reply": "Told dispatch you’re running late."
+      },
+      "traffic": {
+        "title": "Stuck in traffic",
+        "reply": "Told dispatch you’re stuck in traffic."
+      },
+      "passenger": {
+        "title": "Passenger issue",
+        "reply": "Told dispatch about a passenger issue. They will call back."
+      }
+    },
+    "heardTitle": "{title} · ~{n} min heard",
+    "sentAs": "sent as “{label}”",
+    "already": {
+      "title": "{title} · already sent",
+      "sub": "Sent at {time} · dispatch knows",
+      "reply": "Already sent at {time}. Dispatch knows."
+    },
+    "next": {
+      "pickupTitle": "Pickup · {time}",
+      "pickupSub": "{place} · start the trip there",
+      "pickupReply": "The trip hasn’t started yet. Pickup at {place}, {time}.",
+      "allDoneTitle": "All stops done",
+      "allDoneSub": "Say “complete trip” when everyone is off",
+      "allDoneReply": "All stops are done. Say complete trip when everyone is off.",
+      "stopTitle": "{stop} · {time}",
+      "dropOffSub": "Drop-off · stop {n} of {total}",
+      "nextStopSub": "Next stop · stop {n} of {total}",
+      "stopReply": "Next stop: {stop}, planned at {time}."
+    },
+    "off": {
+      "title": "Voice is off for this job",
+      "sub": "It works while a trip is under way",
+      "reply": "Voice commands work while a trip is under way."
+    },
+    "checkin": {
+      "title": "Checked in · {stop}",
+      "sub": "Next: {stop} at {time}",
+      "subLast": "Drop-off reached · say “complete trip”",
+      "reply": "Checked in at {stop}. Next stop {next}.",
+      "replyLast": "Checked in at {stop}. Say complete trip when everyone is off."
+    },
+    "breakdown": {
+      "alreadyTitle": "Breakdown already reported",
+      "alreadySub": "At {time} · dispatch will call you",
+      "alreadyReply": "The breakdown is already reported. Dispatch will call you.",
+      "askTitle": "Report a breakdown?",
+      "askSub": "Dispatch will call you right away",
+      "askReply": "Report a breakdown? Say yes or no."
+    },
+    "complete": {
+      "blockedTitle": "Confirm the dispatch change first",
+      "blockedSub": "Then complete the trip",
+      "blockedReply": "Not yet. Confirm the dispatch change first.",
+      "notDoneTitle": "Drop-off not checked in",
+      "atStop": "You’re at stop {n} of {total}",
+      "notStarted": "The trip hasn’t started yet",
+      "notDoneReply": "Not yet. Check in at the drop-off first.",
+      "askTitle": "Complete the trip?",
+      "askSub": "{n} passengers · can’t be undone",
+      "askReply": "Complete the trip? Say yes or no."
+    },
+    "call": {
+      "noNumberTitle": "No dispatch number",
+      "noNumberSub": "Log in again to load it",
+      "noNumberReply": "I don’t have a number for dispatch.",
+      "callingTitle": "Calling dispatch",
+      "callingReply": "Calling dispatch."
+    }
+  },
+  "sheet": {
+    "state": {
+      "listening": "Listening…",
+      "listeningYesNo": "Listening for yes or no…",
+      "done": "Done",
+      "sent": "Sent to dispatch",
+      "ask": "Say “yes” or “no”",
+      "notNow": "Not now",
+      "calling": "Calling",
+      "answer": "Answer",
+      "missed": "Didn’t catch that",
+      "cancelled": "Cancelled",
+      "undone": "Undone",
+      "nothingToUndo": "Nothing to undo"
+    },
+    "cancelled": {
+      "title": "Nothing sent",
+      "sub": "You said no",
+      "reply": "Okay, cancelled."
+    },
+    "breakdown": {
+      "title": "Breakdown reported",
+      "sub": "Dispatch will call you right away",
+      "reply": "Breakdown reported. Dispatch will call you. Stay with the bus."
+    },
+    "completed": {
+      "title": "Trip completed",
+      "sub": "Sent to dispatch",
+      "reply": "Trip completed. Good job."
+    },
+    "undone": {
+      "title": "Undone",
+      "sub": "Nothing was kept",
+      "reply": "Undone."
+    },
+    "pleaseYesNo": "Please say yes or no.",
+    "nothingToUndoReply": "There’s nothing to undo.",
+    "delivery": {
+      "waiting": "Waiting for signal",
+      "sending": "Sending…",
+      "deliveredAt": "Delivered · {time}",
+      "delivered": "Delivered",
+      "withSub": "{delivery} · {sub}"
+    },
+    "transcript": "“{text}”",
+    "buttons": {
+      "undo": "Undo",
+      "no": "No",
+      "yes": "Yes",
+      "say": "Say"
+    },
+    "picker": {
+      "label": "Demo · pick what the driver says",
+      "placeholder": "Type what the driver says",
+      "chipA11y": "Say: {phrase}"
+    }
+  },
+  "bar": {
+    "a11yLabel": "Voice command",
+    "a11yHint": "Opens the microphone",
+    "label": "Say a command",
+    "examples": {
+      "arrived": "“Arrived”",
+      "late": "“Running 10 min late”",
+      "next": "“What’s next?”"
+    }
+  },
+  "demoPhrases": {
+    "arrived": "I’ve arrived",
+    "late": "Running about 10 minutes late",
+    "traffic": "Stuck in traffic",
+    "next": "What’s next?",
+    "passenger": "We have a passenger issue",
+    "breakdown": "The bus broke down",
+    "yes": "Yes",
+    "no": "No",
+    "undo": "Undo",
+    "complete": "Complete the trip",
+    "call": "Call dispatch",
+    "ukArrived": "я на місці",
+    "ukLate": "запізнююсь хвилин на п’ятнадцять",
+    "ukTraffic": "застрягли в заторі хвилин 20",
+    "nonsense": "Hmm, blue elephant"
+  }
+}

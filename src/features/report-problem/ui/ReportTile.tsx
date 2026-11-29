@@ -12,6 +12,7 @@ import type { ReportCode } from '../../../entities/assignment/core';
 import { haptics } from '../../../shared/lib/haptics';
 import { ReportIcon } from './ReportIcons';
 import { fonts, radius, tripMotion, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 /**
  * One report in the Need help panel. Tap: the icon plays its "send" animation, then the report goes
@@ -101,7 +102,7 @@ export function ReportTile({
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityState={{ disabled: !!disabled, selected: active }}
-        accessibilityHint={active ? 'Sent to dispatch. Tap again to withdraw' : 'Tells dispatch'}
+        accessibilityHint={active ? t('tile.hintActive') : t('tile.hint')}
         style={({ pressed }) => [
           styles.tile,
           {

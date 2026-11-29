@@ -43,6 +43,13 @@ Run lint and typecheck before declaring any task done.
 - Client state never goes in the query cache. Keep it in a small store (`shared/lib/store`) or in React state, next to the code that owns it.
 - Keep the hooks separate: `useAssignments`, `useSyncStatus` and `useAuth` are server state; `useSyncNotices` and `useAuthFlow` are client state. Don't merge them back into one context.
 
+## Text: JSON per slice
+
+- Never write user-facing text in code. Each slice keeps its text in `i18n/en.json` and reads it through `t()` from its own `i18n/index.ts` (built with `createT` from `shared/lib/i18n`). Shared text (errors, common actions, empty states) is in `src/shared/i18n/en.json`.
+- User-facing means anything the driver sees or hears: JSX text, labels, accessibility labels and hints, toasts, spoken replies. Logs, error codes, storage keys, ids and regexes stay in code.
+- Build sentences with `{placeholder}` templates in the JSON, not by joining strings in code. Plurals are `_one` / `_other` keys chosen with `plural(n)`.
+- Reuse a shared key before adding a new one. Keys are type-checked, so a typo fails `npm run typecheck`.
+
 ## Building with EAS
 
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.

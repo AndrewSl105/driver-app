@@ -1,0 +1,121 @@
+{
+  "empty": {
+    "noJobs": {
+      "title": "No jobs scheduled",
+      "body": "Nothing is assigned to you for today or the coming days. New jobs appear here automatically."
+    },
+    "dayOff": "No jobs today · enjoy the day off",
+    "allDone": "All of today’s jobs are done",
+    "directTransfer": {
+      "title": "Direct transfer",
+      "body": "No stops on the way. Drive from pickup straight to drop-off."
+    },
+    "mapsFailed": "Couldn’t open maps",
+    "mapsCopyHint": "Press and hold the address to copy it.",
+    "noAddress": "No address for this place",
+    "slowLoad": "Taking longer than usual…",
+    "faceIdRenewFailed": "Face ID can’t renew this session. Sign in with your password.",
+    "signInAgainAvailable": "You can sign in again now.",
+    "retryingNow": "Trying to reach dispatch again."
+  },
+  "actions": {
+    "refresh": "Refresh",
+    "tryAgain": "Try again",
+    "retryNow": "Retry now",
+    "callDispatch": "Call dispatch",
+    "backToList": "Back to my assignments",
+    "reload": "Reload the app",
+    "signIn": "Sign in",
+    "useFaceId": "Use Face ID",
+    "copyAddress": "Copy address",
+    "logOut": "Log out",
+    "close": "Close"
+  },
+  "countdown": {
+    "callDispatchWithPhone": "{action} · {phone}",
+    "retryingIn": "Retrying in {sec} s…",
+    "tryAgainIn": "Try again in {time}"
+  },
+  "updates_one": "{n} update",
+  "updates_other": "{n} updates",
+  "errors": {
+    "offline": {
+      "title": "No signal",
+      "savedAt": "Showing the schedule saved at {time}",
+      "saved": "Showing the saved schedule",
+      "savedWithPending": "{saved} · {updates} will send when you’re back online",
+      "unreachableTitle": "Can’t reach dispatch",
+      "signInBody": "Check your signal and try again.",
+      "noCacheBody": "Your phone is offline, and there’s no saved schedule on this device yet. We’ll keep trying."
+    },
+    "rateLimited": {
+      "signInTitle": "Too many attempts",
+      "signInBody": "For your security, sign-in is paused for {time}. You can try again after that, or ask dispatch to reset your password.",
+      "defaultTime": "a few minutes"
+    },
+    "server": {
+      "title": "Dispatch is having trouble",
+      "signInBody": "Please try again in a moment.",
+      "body": "Your updates are saved on this phone. {retry}",
+      "retryIn": "Retrying in {sec} s.",
+      "keepTrying": "We’ll keep trying."
+    },
+    "unauthorized": {
+      "title": "Please sign in again",
+      "body": "For security your session ended."
+    },
+    "conflict": {
+      "needsAckTitle": "Dispatch changed this job",
+      "needsAckBody": "Confirm the change, then update the status again.",
+      "title": "Dispatch already updated this job",
+      "body": "Showing the latest."
+    },
+    "notFound": {
+      "title": "This job was reassigned",
+      "thisJob": "this job",
+      "body": "Dispatch moved {what} to another driver{at}. It’s no longer on your list.",
+      "at": " at {time}"
+    },
+    "validation": {
+      "signInTitle": "Wrong phone/email or password.",
+      "signInBody": "Check both and try again.",
+      "title": "Dispatch couldn’t take that update",
+      "body": "Showing the latest."
+    },
+    "unknown": {
+      "signInTitle": "Sign-in didn’t work",
+      "signInBody": "Please try again in a moment.",
+      "title": "Something went wrong",
+      "body": "This screen hit a problem. Your schedule and any unsent updates are safe on this phone."
+    },
+    "toastLine": "{title}. {body}",
+    "codeLabel": "Error code {code}"
+  },
+  "safety": {
+    "chip": "✓ {updates} saved · {they} send {until}",
+    "it": "it’ll",
+    "they": "they’ll",
+    "afterSignIn": "after sign-in",
+    "whenOnline": "when you’re back online"
+  },
+  "identifier": {
+    "empty": "Enter your phone number or email.",
+    "badEmail": "That email doesn’t look right.",
+    "badPhone": "Enter a phone number with country code, e.g. +49 151 …"
+  },
+  "slide": {
+    "label": "Slide · {label}",
+    "done": "{label} ✓",
+    "a11yLabel": "Slide to confirm: {label}",
+    "a11yDone": "{label}, confirmed",
+    "a11yHint": "Double-tap to confirm"
+  },
+  "callRow": {
+    "title": "Call dispatch",
+    "a11yLabel": "Call dispatch, {phone}",
+    "urgent": "Dispatch will call you · or call now"
+  },
+  "loadingSchedule": "Loading your schedule",
+  "faceId": "Face ID",
+  "joinTitleBody": "{title}. {body}"
+}

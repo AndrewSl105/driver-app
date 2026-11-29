@@ -1,0 +1,8 @@
+{
+  "header": {
+    "title": "My assignments",
+    "settings": "Settings",
+    "settingsFor": "{name}, settings",
+    "settingsHint": "Theme, Face ID and log out"
+  }
+}

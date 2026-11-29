@@ -3,6 +3,7 @@ import { biometrics } from '../../../shared/lib/biometrics';
 import { initialLoginState, type LoginInput, type LoginState, nextLoginStep, PasswordForm, WelcomeBack } from '../../../features/auth';
 import { useAuth, useAuthFlow } from '../../../entities/session';
 import { useToast } from '../../../shared/ui/SheetHost';
+import { t } from '../i18n';
 
 
 /**
@@ -56,7 +57,7 @@ export function LoginPage() {
   if (flow.step === 'welcome' || flow.step === 'scanning') {
     return (
       <WelcomeBack
-        name={session?.driver.name ?? 'Driver'}
+        name={session?.driver.name ?? t('welcome.nameFallback')}
         identifier={account?.identifier ?? ''}
         onUnlock={scan}
         onUsePassword={() => {
@@ -69,7 +70,7 @@ export function LoginPage() {
           setIdentifier('');
           setFocusPassword(false);
           await auth.switchAccount();
-          if (name) toast({ text: `Signed out of ${name}` });
+          if (name) toast({ text: t('welcome.signedOut', { name }) });
         }}
       />
     );

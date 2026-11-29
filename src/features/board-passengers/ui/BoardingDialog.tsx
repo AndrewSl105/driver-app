@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { Button, Txt } from '../../../shared/ui/components';
 import { haptics } from '../../../shared/lib/haptics';
 import { easing, fonts, motion, radius, space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 export const BOARDING_SHEET_ID = 'boarding';
 export const BOARDING_SHEET_PRIORITY = 10;
@@ -36,18 +37,18 @@ export function BoardingSheet({
   return (
     <View>
       <Txt variant="title" style={{ textAlign: 'center' }} accessibilityRole="header">
-        How many boarded?
+        {t('sheet.title')}
       </Txt>
 
       <View style={styles.counter}>
-        <Stepper label="−" a11y="One fewer" disabled={count <= 0} onPress={() => step(-1)} />
-        <View style={styles.value} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${count} of ${expected} expected`}>
+        <Stepper label="−" a11y={t('sheet.fewer')} disabled={count <= 0} onPress={() => step(-1)} />
+        <View style={styles.value} accessible accessibilityLiveRegion="polite" accessibilityLabel={t('sheet.countA11y', { count, expected })}>
           <Text style={[styles.count, { color: colors.ink }]}>{count}</Text>
           <Txt variant="caption" color={colors.inkMuted}>
-            of {expected} expected
+            {t('sheet.ofExpected', { expected })}
           </Txt>
         </View>
-        <Stepper label="+" a11y="One more" disabled={count >= max} onPress={() => step(1)} />
+        <Stepper label="+" a11y={t('sheet.more')} disabled={count >= max} onPress={() => step(1)} />
       </View>
 
       <Txt
@@ -55,12 +56,12 @@ export function BoardingSheet({
         color={missing === 0 ? colors.success : colors.danger}
         style={{ textAlign: 'center', marginBottom: space[4] }}
       >
-        {missing === 0 ? 'Everyone on board' : missing > 0 ? `${missing} missing` : `${-missing} more than expected`}
+        {missing === 0 ? t('sheet.everyone') : missing > 0 ? t('sheet.missing', { n: missing }) : t('sheet.extra', { n: -missing })}
       </Txt>
 
       <View style={{ gap: space[2] + 2 }}>
-        <Button label={`Start trip · ${count} on board`} size="large" onPress={() => onConfirm(count)} />
-        <Button label="Cancel" variant="secondary" onPress={onCancel} />
+        <Button label={t('sheet.start', { n: count })} size="large" onPress={() => onConfirm(count)} />
+        <Button label={t('sheet.cancel')} variant="secondary" onPress={onCancel} />
       </View>
     </View>
   );

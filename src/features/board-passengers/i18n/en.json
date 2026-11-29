@@ -1,0 +1,14 @@
+{
+  "sheet": {
+    "title": "How many boarded?",
+    "fewer": "One fewer",
+    "more": "One more",
+    "countA11y": "{count} of {expected} expected",
+    "ofExpected": "of {expected} expected",
+    "everyone": "Everyone on board",
+    "missing": "{n} missing",
+    "extra": "{n} more than expected",
+    "start": "Start trip · {n} on board",
+    "cancel": "Cancel"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "due": {
+    "checkedIn": "Checked in · {time}",
+    "reached": "Reached · {time}",
+    "in": "in {duration}",
+    "now": "Due now",
+    "ago": "Due {duration} ago"
+  },
+  "zone": {
+    "allDone": "All stops done",
+    "dropOff": "Drop-off",
+    "next": "Next stop"
+  },
+  "count": "Stop {n} of {total}",
+  "checkIn": {
+    "label": "Check in · {stop}",
+    "a11y": "Check in at {stop}",
+    "a11yDone": "Checked in at {stop}"
+  },
+  "undo": {
+    "label": "↺ Undo check-in",
+    "a11y": "Undo check-in"
+  },
+  "route": {
+    "a11y": "{passed} of {total} stops passed"
+  },
+  "hold": {
+    "label": "Hold to complete trip · 1.2 s",
+    "a11y": "Complete trip",
+    "hint": "Press and hold. This can't be undone."
+  },
+  "completed": {
+    "title": "Trip completed",
+    "a11y": "Trip completed. {facts}",
+    "passengers": "{n} passengers",
+    "onTime": "on time",
+    "separator": " · "
+  }
+}

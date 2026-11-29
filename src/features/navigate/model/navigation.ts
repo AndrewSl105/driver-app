@@ -1,11 +1,12 @@
 import type { GeoPoint } from '../../../entities/assignment/core';
+import { t } from '../i18n';
 
 export type MapsApp = 'google' | 'apple' | 'waze';
 
 export const MAPS_APP_LABEL: Record<MapsApp, string> = {
-  google: 'Google Maps',
-  apple: 'Apple Maps',
-  waze: 'Waze',
+  google: t('apps.google'),
+  apple: t('apps.apple'),
+  waze: t('apps.waze'),
 };
 
 /**

@@ -13,6 +13,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { easing, fonts, functional, motion, palettes, radius, sheetChrome, sheetSpring, space, useTheme } from './theme';
+import { t } from '../i18n';
 
 /**
  * Every popup in the app rises from the bottom: one host, mounted once at the root.
@@ -323,7 +324,7 @@ export function SheetHost({ children }: { children: ReactNode }) {
             <Pressable
               style={[styles.overlay, { backgroundColor: colors.scrim }]}
               onPress={blocking ? undefined : animateOut}
-              accessibilityLabel={blocking ? undefined : 'Close'}
+              accessibilityLabel={blocking ? undefined : t('actions.close')}
               accessible={!blocking}
             />
           </Animated.View>

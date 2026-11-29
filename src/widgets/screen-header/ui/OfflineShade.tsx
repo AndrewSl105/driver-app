@@ -12,7 +12,10 @@ import { userMessage } from '../../../shared/api/errors';
 import { formatSyncTime, shouldShowOfflineShade } from '../../../entities/assignment/core';
 import { useAssignments, useSyncStatus } from '../../../entities/assignment';
 import { haptics } from '../../../shared/lib/haptics';
+import { t as sharedT } from '../../../shared/i18n';
+import { plural } from '../../../shared/lib/i18n';
 import { easing, fonts, motion, space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 type Phase = { kind: 'hidden' } | { kind: 'offline'; peak: number } | { kind: 'back'; sent: number };
 
@@ -89,11 +92,11 @@ function Shade({ phase, pending, savedAt }: { phase: Exclude<Phase, { kind: 'hid
   const drop = useAnimatedStyle(() => ({ opacity: shown.get(), transform: [{ translateY: -24 * (1 - shown.get()) }] }));
 
   const offline = userMessage('offline', { hasCache: true, savedAt: savedAt ?? undefined, pending });
-  const title = ok ? 'Back online' : offline.title;
+  const title = ok ? t('offlineShade.backTitle') : offline.title;
   const body = ok
     ? phase.sent > 0
-      ? `${phase.sent} update${phase.sent > 1 ? 's' : ''} sent to dispatch`
-      : 'Connected to dispatch again'
+      ? t('offlineShade.sent', { updates: sharedT(`updates${plural(phase.sent)}`, { n: phase.sent }) })
+      : t('offlineShade.reconnected')
     : offline.body;
 
   return (
@@ -101,7 +104,7 @@ function Shade({ phase, pending, savedAt }: { phase: Exclude<Phase, { kind: 'hid
       style={[styles.shade, bg, drop]}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
-      accessibilityLabel={`${title}. ${body}`}
+      accessibilityLabel={sharedT('joinTitleBody', { title, body })}
     >
       <View style={styles.icon}>
         <Text style={[styles.iconText, fg]}>{ok ? '✓' : '!'}</Text>

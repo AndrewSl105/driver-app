@@ -7,6 +7,7 @@ import { Button, Txt } from '../../../shared/ui/components';
 import { haptics } from '../../../shared/lib/haptics';
 import { recentChanges } from '../model/recentChanges';
 import { useSheet } from '../../../shared/ui/SheetHost';
+import { t } from '../i18n';
 import { fonts, motion, radius, space, useTheme } from '../../../shared/ui/theme';
 
 /** Above every other sheet: a dispatcher change pre-empts the head count. */
@@ -46,7 +47,7 @@ export function ChangeAlert() {
       id: SHEET_ID,
       priority: CHANGE_SHEET_PRIORITY,
       blocking: true,
-      accessibilityLabel: 'Dispatch changed your job',
+      accessibilityLabel: t('alert.a11yLabel'),
       render: () => <ChangeSheet key={key} jobId={jobId} onDone={() => sheet.close(SHEET_ID)} />,
     });
   }, [key, jobId, sheet]);
@@ -77,22 +78,20 @@ function ChangeSheet({ jobId, onDone }: { jobId: string; onDone: () => void }) {
   return (
     <View>
       <View style={[styles.stripe, { backgroundColor: colors.warn }]}>
-        <Text style={[styles.stripeText, { color: colors.onWarn }]}>⚠ DISPATCH CHANGED YOUR JOB</Text>
+        <Text style={[styles.stripeText, { color: colors.onWarn }]}>{t('sheet.stripe')}</Text>
       </View>
-      <Txt variant="title">
-        {parseWallClock(job.start.time).time} · {job.client}
-      </Txt>
+      <Txt variant="title">{t('sheet.title', { time: parseWallClock(job.start.time).time, client: job.client })}</Txt>
       <Txt color={colors.inkMuted} style={{ marginTop: space[1], marginBottom: space[4] }}>
-        {more > 1 ? `1 of ${more} changed jobs. ` : ''}Confirm you&apos;ve seen this before you continue.
+        {more > 1 ? t('sheet.confirmSeenMany', { n: more }) : t('sheet.confirmSeen')}
       </Txt>
       {changes.length ? (
         <DiffHighlight changes={changes} startDelay={motion.sheet} />
       ) : (
-        <Txt color={colors.inkMuted}>Details were updated. Check the job.</Txt>
+        <Txt color={colors.inkMuted}>{t('sheet.noDetails')}</Txt>
       )}
       <View style={{ gap: space[2] + 2, marginTop: space[5] }}>
-        <Button label="Got it" size="large" onPress={() => confirm(false)} accessibilityHint="Confirms you have seen the change" />
-        <Button label="Got it · open job" variant="secondary" onPress={() => confirm(true)} />
+        <Button label={t('sheet.gotIt')} size="large" onPress={() => confirm(false)} accessibilityHint={t('sheet.gotItHint')} />
+        <Button label={t('sheet.gotItOpen')} variant="secondary" onPress={() => confirm(true)} />
       </View>
     </View>
   );

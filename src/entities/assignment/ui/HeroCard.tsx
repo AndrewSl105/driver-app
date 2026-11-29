@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { t } from '../i18n';
 import { formatPunctuality } from '../model/itinerary';
 import { checkpoints, routeProgress, type Checkpoint, type RouteProgress } from '../model/routeProgress';
 import { formatClockAt, formatDuration, parseWallClock } from '../model/schedule';
@@ -13,11 +14,11 @@ import { fonts, radius, space, useTheme, type Colors, type Scheme } from '../../
 export const HERO_RADIUS = 26;
 
 const NOW_LABEL: Record<AssignmentStatus, string> = {
-  not_started: 'Not started · next job',
-  on_the_way: 'Now · on the way',
-  arrived_at_pickup: 'Now · at pickup',
-  in_progress: 'Now · in progress',
-  completed: 'Trip completed',
+  not_started: t('heroCard.now.not_started'),
+  on_the_way: t('heroCard.now.on_the_way'),
+  arrived_at_pickup: t('heroCard.now.arrived_at_pickup'),
+  in_progress: t('heroCard.now.in_progress'),
+  completed: t('heroCard.now.completed'),
 };
 
 type ChipTone = 'sky' | 'late' | 'done';
@@ -46,14 +47,14 @@ export function heroContent(a: Assignment, cps: Checkpoint[], p: RouteProgress, 
 
   if (p.completed) {
     const done = [...(a.statusHistory ?? [])].reverse().find((e) => e.status === 'completed');
-    const onBoard = a.boarded !== undefined ? `${a.boarded} of ${a.passengers}` : `${a.passengers}`;
+    const onBoard = a.boarded !== undefined ? t('heroCard.boardedOf', { boarded: a.boarded, passengers: a.passengers }) : `${a.passengers}`;
     const place = splitPlace(a.end.place);
     return {
-      key: 'Dropped off',
+      key: t('heroCard.droppedOff'),
       time: done ? formatClockAt(done.at, offset) : cps[last].time,
       ...place,
-      then: { lead: '', bold: onBoard, tail: ' on board' },
-      chip: { text: lateText ? `Done · ${lateText}` : 'Done · on time', tone: 'done' },
+      then: { lead: '', bold: onBoard, tail: t('heroCard.onBoard') },
+      chip: { text: lateText ? t('heroCard.doneLate', { late: lateText }) : t('heroCard.doneOnTime'), tone: 'done' },
     };
   }
 
@@ -61,19 +62,28 @@ export function heroContent(a: Assignment, cps: Checkpoint[], p: RouteProgress, 
   const focus = a.status === 'in_progress' ? (p.nextIndex ?? last) : 1;
   const cp = cps[focus];
   const key =
-    a.status === 'arrived_at_pickup' ? 'Boarding now' : focus === 1 ? 'Pickup' : focus === last ? 'Drop-off' : 'Next stop';
+    a.status === 'arrived_at_pickup'
+      ? t('heroCard.boardingNow')
+      : focus === 1
+        ? t('heroCard.pickup')
+        : focus === last
+          ? t('heroCard.dropoff')
+          : t('heroCard.nextStop');
   const place = splitPlace(focus === 1 ? a.start.place : focus === last ? a.end.place : cp.label);
 
   const after = cps[focus + 1];
   const afterName = after ? splitPlace(focus + 1 === last ? a.end.place : after.label).name : null;
-  const then = after && afterName ? { lead: 'Then ', bold: afterName, tail: ` · ${after.time}` } : { lead: 'Last stop of the trip' };
+  const then =
+    after && afterName
+      ? { lead: t('heroCard.then'), bold: afterName, tail: t('heroCard.thenTime', { time: after.time }) }
+      : { lead: t('heroCard.lastStop') };
 
   const mins = Math.round((cp.plannedMs - nowMs) / 60_000);
   let chip: HeroContent['chip'];
   if (Math.abs(mins) > ABSURD_MIN) chip = null;
   else if (lateText) chip = { text: lateText, tone: 'late' };
-  else if (p.boarding) chip = { text: `leaves ${cp.time}`, tone: 'sky' };
-  else chip = { text: mins <= 0 ? 'due now' : `in ${formatDuration(mins)}`, tone: 'sky' };
+  else if (p.boarding) chip = { text: t('heroCard.leaves', { time: cp.time }), tone: 'sky' };
+  else chip = { text: mins <= 0 ? t('heroCard.dueNow') : t('relative.in', { duration: formatDuration(mins) }), tone: 'sky' };
   return { key, time: cp.time, ...place, then, chip };
 }
 
@@ -101,10 +111,16 @@ export function HeroCard({
   const changed = hasUnacknowledgedChange(a);
   const chip = c.chip ? chipColors(colors, c.chip.tone) : null;
 
-  const a11y =
-    `${a.status === 'not_started' ? 'Next job' : 'Current job'}. ${NOW_LABEL[a.status]}. ` +
-    `${c.key} ${c.time} at ${c.name}${c.detail ? `, ${c.detail}` : ''}${c.chip ? `, ${c.chip.text}` : ''}.` +
-    (c.then.bold ? ` Then ${c.then.bold}${c.then.tail ?? ''}.` : '');
+  const a11y = t('heroCard.a11y', {
+    job: a.status === 'not_started' ? t('heroCard.nextJob') : t('heroCard.currentJob'),
+    now: NOW_LABEL[a.status],
+    key: c.key,
+    time: c.time,
+    name: c.name,
+    detail: c.detail ? t('heroCard.a11yDetail', { detail: c.detail }) : '',
+    chip: c.chip ? t('heroCard.a11yChip', { chip: c.chip.text }) : '',
+    then: c.then.bold ? t('heroCard.a11yThen', { name: c.then.bold, tail: c.then.tail ?? '' }) : '',
+  });
 
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} style={styles.outer}>
@@ -122,7 +138,7 @@ export function HeroCard({
             <Text style={[styles.nowText, { color: colors.heroMuted }]}>{NOW_LABEL[a.status]}</Text>
           </View>
           <View style={[styles.plate, { backgroundColor: changed ? colors.warn : colors.heroInk }]}>
-            <Text style={[styles.plateText, { color: changed ? colors.onWarn : colors.heroBg }]}>{changed ? 'CHANGED' : a.bus.plate}</Text>
+            <Text style={[styles.plateText, { color: changed ? colors.onWarn : colors.heroBg }]}>{changed ? t('badge.changed') : a.bus.plate}</Text>
           </View>
         </View>
 

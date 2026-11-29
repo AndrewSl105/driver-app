@@ -2,7 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ROUTE_STOPS_VISIBLE, type RoutePlan, type RoutePoint } from '../../../entities/assignment/core';
 import { NavigateButton } from '../../../features/navigate';
+import { plural } from '../../../shared/lib/i18n';
 import { cardChrome, fonts, space, useTheme } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 /**
  * Pickup → stops → drop-off on one vertical rail (the job screen before the trip). Columns: time
@@ -56,14 +58,14 @@ export function RouteCard({
       <Row
         line={line}
         point={route.pickup}
-        label="Pickup"
+        label={t('card.pickup')}
         node={<View style={[styles.ring, { borderColor: colors.brand, backgroundColor: colors.surface }]} />}
         rail={segment(showNavigate ? null : center)}
         strong
       >
         {showNavigate ? (
           <View style={styles.navigate}>
-            <NavigateButton place={pickupPlace} location={route.pickup.location} label="Navigate to pickup" />
+            <NavigateButton place={pickupPlace} location={route.pickup.location} label={t('card.navigate')} />
           </View>
         ) : null}
       </Row>
@@ -73,7 +75,7 @@ export function RouteCard({
           key={`${i}-${s.time}-${s.name}`}
           line={line}
           point={s}
-          label="Stop"
+          label={t('card.stop')}
           node={<View style={[styles.dot, { borderColor: colors.inkMuted, backgroundColor: colors.surface }]} />}
           rail={segment(center)}
         />
@@ -88,10 +90,10 @@ export function RouteCard({
             style={[styles.content, styles.more]}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel={`Show ${hidden} more ${hidden === 1 ? 'stop' : 'stops'}`}
+            accessibilityLabel={t(`card.showMore${plural(hidden)}`, { n: hidden })}
           >
             <Text style={[styles.moreText, { color: colors.accentSky }]}>
-              +{hidden} more {hidden === 1 ? 'stop' : 'stops'}
+              {t(`card.more${plural(hidden)}`, { n: hidden })}
             </Text>
           </Pressable>
         </View>
@@ -100,7 +102,7 @@ export function RouteCard({
       <Row
         line={line}
         point={route.dropoff}
-        label="Drop-off"
+        label={t('card.dropoff')}
         node={<View style={[styles.square, { backgroundColor: colors.brand }]} />}
         rail={null}
         strong
@@ -132,9 +134,15 @@ function Row({
   children?: ReactNode;
 }) {
   const { colors } = useTheme();
-  const next = point.dayOffset > 0 ? `+${point.dayOffset} day` : null;
-  const sub = strong ? [point.detail, label].filter(Boolean).join(' · ') : null;
-  const spoken = `${label}: ${point.time}${next ? ' next day' : ''}, ${point.name}${point.detail ? `, ${point.detail}` : ''}`;
+  const next = point.dayOffset > 0 ? t('row.nextDay', { n: point.dayOffset }) : null;
+  const sub = strong ? (point.detail ? t('row.sub', { detail: point.detail, label }) : label) : null;
+  const spoken = t('row.spoken', {
+    label,
+    time: point.time,
+    nextDay: next ? t('row.spokenNextDay') : '',
+    name: point.name,
+    detail: point.detail ? t('row.spokenDetail', { detail: point.detail }) : '',
+  });
 
   return (
     <View style={[styles.row, !last && { paddingBottom: ROW_GAP }]}>

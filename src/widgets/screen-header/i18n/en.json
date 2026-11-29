@@ -1,0 +1,14 @@
+{
+  "connectionPill": {
+    "hint": "Shows the last sync time and pending updates"
+  },
+  "jobHeader": {
+    "awakeToast": "Screen stays on while this trip is underway · Turn off in Settings",
+    "awakeA11yLabel": "Screen stays on during this trip"
+  },
+  "offlineShade": {
+    "backTitle": "Back online",
+    "sent": "{updates} sent to dispatch",
+    "reconnected": "Connected to dispatch again"
+  }
+}

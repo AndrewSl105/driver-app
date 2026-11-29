@@ -1,0 +1,20 @@
+{
+  "facts": {
+    "onBoard": "{boarded} of {passengers} on board",
+    "expected": "{passengers} expected",
+    "withPunctuality": "{onBoard} · {punctuality}",
+    "onTime": "on time",
+    "times": "{from} → {to}"
+  },
+  "fold": {
+    "title": "Completed",
+    "a11yLabel_one": "{n} completed job",
+    "a11yLabel_other": "{n} completed jobs",
+    "hide": "Hides completed jobs",
+    "show": "Shows completed jobs"
+  },
+  "card": {
+    "a11yLabel": "Completed: {from} to {to}, {times}. {facts}",
+    "route": "{from} → {to}"
+  }
+}

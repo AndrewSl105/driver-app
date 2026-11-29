@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Assignment } from './types';
 import { parseWallClock, shownDelayMinutes } from './schedule';
 
@@ -85,6 +86,6 @@ export function scheduleStatus(a: Pick<Assignment, 'start' | 'itinerary'>, nowMs
 }
 
 export function formatPunctuality(p: Punctuality): string {
-  if (p.kind === 'on_time') return 'On time';
-  return p.kind === 'late' ? `${p.minutes} min late` : `${p.minutes} min early`;
+  if (p.kind === 'on_time') return t('punctuality.onTime');
+  return p.kind === 'late' ? t('punctuality.late', { n: p.minutes }) : t('punctuality.early', { n: p.minutes });
 }

@@ -5,6 +5,7 @@ import { useAssignments, useSyncStatus } from '../../../entities/assignment';
 import { PulseRing, Txt, useNow } from '../../../shared/ui/components';
 import { useToast } from '../../../shared/ui/SheetHost';
 import { fonts, motion, radius, space, useTheme, type Colors } from '../../../shared/ui/theme';
+import { t } from '../i18n';
 
 const DOT = 8;
 
@@ -32,7 +33,7 @@ export function ConnectionPill() {
       onPress={() => toast({ text: connectionDetail(state, input) })}
       accessibilityRole="button"
       accessibilityLabel={connectionA11yLabel(state, outbox.length)}
-      accessibilityHint="Shows the last sync time and pending updates"
+      accessibilityHint={t('connectionPill.hint')}
       accessibilityLiveRegion="polite"
       hitSlop={14}
       style={({ pressed }) => [styles.pill, pressed && { opacity: 0.7 }]}

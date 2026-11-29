@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { formatPhone, telUrl } from '../lib/phone';
 import { fonts, radius, space, useTheme } from './theme';
+import { t } from '../i18n';
 
 /** Opens the phone app on dispatch's number (the call row and the voice command "call dispatch"). */
 export function dialDispatch(phone: string) {
@@ -53,16 +54,16 @@ export function CallRow({ phone, urgent, animate }: { phone: string; urgent: boo
     <Pressable
       onPress={() => dialDispatch(phone)}
       accessibilityRole="button"
-      accessibilityLabel={`Call dispatch, ${pretty}`}
+      accessibilityLabel={t('callRow.a11yLabel', { phone: pretty })}
       style={({ pressed }) => [styles.row, { backgroundColor: urgent ? colors.warn : colors.surface }, pressed && { opacity: 0.85 }]}
     >
       <Animated.View style={[styles.icon, { backgroundColor: urgent ? 'rgba(35,37,47,0.12)' : colors.surface2 }, iconStyle]}>
         <MaterialCommunityIcons name="phone-outline" size={22} color={fg} />
       </Animated.View>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.title, { color: fg }]}>Call dispatch</Text>
+        <Text style={[styles.title, { color: fg }]}>{t('callRow.title')}</Text>
         <Text style={[styles.sub, { color: urgent ? colors.onWarn : colors.inkMuted }]} numberOfLines={1}>
-          {urgent ? 'Dispatch will call you · or call now' : pretty}
+          {urgent ? t('callRow.urgent') : pretty}
         </Text>
       </View>
       <Text style={[styles.chevron, { color: urgent ? colors.onWarn : colors.inkMuted }]}>›</Text>

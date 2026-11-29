@@ -4,8 +4,11 @@
  *   anything thrown ──classify()──▶ AppErrorKind ──userMessage()──▶ { title, body } in driver language
  *
  * Pure: no React Native imports, so the node tests load it. Every surface (screens, banners, toasts,
- * sheets) takes its copy from `userMessage`; no component writes its own error strings.
+ * sheets) takes its copy from `userMessage`; no component writes its own error strings. The text is
+ * in shared/i18n/en.json.
  */
+import { t } from '../i18n';
+import { plural } from '../lib/i18n';
 
 /** The request never got an answer (offline, timeout, dropped connection). Safe to retry. */
 export class NetworkError extends Error {
@@ -129,75 +132,76 @@ export interface UserMessage {
   body: string;
 }
 
-const updates = (n: number) => `${n} update${n === 1 ? '' : 's'}`;
+export const updatesCount = (n: number) => t(`updates${plural(n)}`, { n });
+
+/** "sign-in" is a sentinel for the login screen, not a job description. */
+const SIGN_IN = 'sign-in';
 
 export function userMessage(kind: AppErrorKind, ctx: MessageContext = {}): UserMessage {
+  const signIn = ctx.what === SIGN_IN;
   switch (kind) {
     case 'offline':
       if (ctx.hasCache) {
-        const saved = ctx.savedAt ? `Showing the schedule saved at ${ctx.savedAt}` : 'Showing the saved schedule';
+        const saved = ctx.savedAt ? t('errors.offline.savedAt', { time: ctx.savedAt }) : t('errors.offline.saved');
         return {
-          title: 'No signal',
-          body: ctx.pending ? `${saved} · ${updates(ctx.pending)} will send when you’re back online` : saved,
+          title: t('errors.offline.title'),
+          body: ctx.pending ? t('errors.offline.savedWithPending', { saved, updates: updatesCount(ctx.pending) }) : saved,
         };
       }
-      if (ctx.what === 'sign-in') return { title: 'Can’t reach dispatch', body: 'Check your signal and try again.' };
-      return {
-        title: 'Can’t reach dispatch',
-        body: 'Your phone is offline, and there’s no saved schedule on this device yet. We’ll keep trying.',
-      };
+      if (signIn) return { title: t('errors.offline.unreachableTitle'), body: t('errors.offline.signInBody') };
+      return { title: t('errors.offline.unreachableTitle'), body: t('errors.offline.noCacheBody') };
     case 'server':
     case 'rate_limited':
-      if (kind === 'rate_limited' && ctx.what === 'sign-in') {
+      if (kind === 'rate_limited' && signIn) {
         return {
-          title: 'Too many attempts',
-          body: `For your security, sign-in is paused for ${ctx.lockFor ?? 'a few minutes'}. You can try again after that, or ask dispatch to reset your password.`,
+          title: t('errors.rateLimited.signInTitle'),
+          body: t('errors.rateLimited.signInBody', { time: ctx.lockFor ?? t('errors.rateLimited.defaultTime') }),
         };
       }
-      if (ctx.what === 'sign-in') return { title: 'Dispatch is having trouble', body: 'Please try again in a moment.' };
+      if (signIn) return { title: t('errors.server.title'), body: t('errors.server.signInBody') };
       return {
-        title: 'Dispatch is having trouble',
-        body: `Your updates are saved on this phone. ${ctx.retryIn ? `Retrying in ${ctx.retryIn} s.` : 'We’ll keep trying.'}`,
+        title: t('errors.server.title'),
+        body: t('errors.server.body', {
+          retry: ctx.retryIn ? t('errors.server.retryIn', { sec: ctx.retryIn }) : t('errors.server.keepTrying'),
+        }),
       };
     case 'unauthorized':
-      return { title: 'Please sign in again', body: 'For security your session ended.' };
+      return { title: t('errors.unauthorized.title'), body: t('errors.unauthorized.body') };
     case 'conflict':
       if (ctx.reason === 'needs_ack') {
-        return {
-          title: 'Dispatch changed this job',
-          body: 'Confirm the change, then update the status again.',
-        };
+        return { title: t('errors.conflict.needsAckTitle'), body: t('errors.conflict.needsAckBody') };
       }
-      return { title: 'Dispatch already updated this job', body: 'Showing the latest.' };
-    case 'not_found': {
-      const what = ctx.what ?? 'this job';
+      return { title: t('errors.conflict.title'), body: t('errors.conflict.body') };
+    case 'not_found':
       return {
-        title: 'This job was reassigned',
-        body: `Dispatch moved ${what} to another driver${ctx.at ? ` at ${ctx.at}` : ''}. It’s no longer on your list.`,
+        title: t('errors.notFound.title'),
+        body: t('errors.notFound.body', {
+          what: ctx.what ?? t('errors.notFound.thisJob'),
+          at: ctx.at ? t('errors.notFound.at', { time: ctx.at }) : '',
+        }),
       };
-    }
     case 'validation':
-      if (ctx.what === 'sign-in') return { title: 'Wrong phone/email or password.', body: 'Check both and try again.' };
-      return { title: 'Dispatch couldn’t take that update', body: 'Showing the latest.' };
+      if (signIn) return { title: t('errors.validation.signInTitle'), body: t('errors.validation.signInBody') };
+      return { title: t('errors.validation.title'), body: t('errors.validation.body') };
     case 'unknown':
-      if (ctx.what === 'sign-in') return { title: 'Sign-in didn’t work', body: 'Please try again in a moment.' };
-      return {
-        title: 'Something went wrong',
-        body: 'This screen hit a problem. Your schedule and any unsent updates are safe on this phone.',
-      };
+      if (signIn) return { title: t('errors.unknown.signInTitle'), body: t('errors.unknown.signInBody') };
+      return { title: t('errors.unknown.title'), body: t('errors.unknown.body') };
   }
 }
 
 /** One line for a toast: "Dispatch already updated this job. Showing the latest." */
 export function toastLine(m: UserMessage): string {
-  const t = m.title.replace(/[.!?]$/, '');
-  return `${t}. ${m.body}`;
+  return t('errors.toastLine', { title: m.title.replace(/[.!?]$/, ''), body: m.body });
 }
 
 /** The green chip that says the driver's work is safe. */
 export function safetyChip(pending: number, until: 'sign-in' | 'online'): string | null {
   if (pending <= 0) return null;
-  return `✓ ${updates(pending)} saved · ${pending === 1 ? 'it’ll' : 'they’ll'} send ${until === 'sign-in' ? 'after sign-in' : 'when you’re back online'}`;
+  return t('safety.chip', {
+    updates: updatesCount(pending),
+    they: pending === 1 ? t('safety.it') : t('safety.they'),
+    until: until === 'sign-in' ? t('safety.afterSignIn') : t('safety.whenOnline'),
+  });
 }
 
 // ---------------------------------------------------------------- crash code
