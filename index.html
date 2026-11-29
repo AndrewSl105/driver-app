@@ -71,20 +71,22 @@ td.n{text-align:right;white-space:nowrap}
 .curves figcaption{font-size:14px;margin-top:6px}
 .curves figcaption small{display:block;color:var(--pgMuted)}
 /* components (read the scope's tokens) */
-.btn{min-height:56px;border-radius:16px;padding:0 16px;font:700 17px/1.2 Onest,sans-serif;border:1.5px solid transparent;cursor:pointer;transition:transform .12s cubic-bezier(.22,1,.36,1)}
-.btn:active{transform:scale(.97)}
+/* Button (components.tsx): radius md, 0 border on filled variants, 1.5 px on outline and danger; press scales to 0.97 over motion.tap. */
+.btn{min-height:56px;border-radius:16px;padding:0 16px;font:700 17px/1.2 Onest,sans-serif;border:0;cursor:pointer;transition:transform .12s cubic-bezier(.22,1,.36,1)}
+.btn:active:not([disabled]){transform:scale(.97)}
 .btn:focus-visible,.tile:focus-visible,.hold:focus-visible,.thumb:focus-visible{outline:3px solid var(--accentSky);outline-offset:2px}
 .btn.lg{min-height:72px;font-size:19px;width:100%}
 .b-primary{background:var(--brand);color:var(--onBrand)}
 .b-secondary{background:var(--surface2);color:var(--ink)}
-.b-outline{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.b-outline{background:var(--surface);color:var(--ink);border:1.5px solid var(--line)}
 .b-warn{background:var(--warn);color:var(--onWarn)}
-.b-danger{background:transparent;color:var(--danger);border-color:var(--danger)}
+.b-danger{background:transparent;color:var(--danger);border:1.5px solid var(--danger)}
 .btn[disabled]{opacity:.4;cursor:default}
 .pill{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 10px;border-radius:999px;background:var(--surface2);font-weight:700;font-size:14px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--c);position:relative;flex:none}
-.live .dot::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--c);animation:pulse 1.8s ease-out infinite}
-@keyframes pulse{from{transform:scale(1);opacity:.9}to{transform:scale(2.6);opacity:0}}
+/* PulseRing: a 3 px ring, opacity 0.7 → 0, scale 1 → maxScale, easing.out. Status pill 2.6 × over 1.8 s; hero 2 ×; header "Live" 1.8 × over 2 s. */
+.live .dot::after{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid var(--c);animation:pulse var(--pd,1.8s) cubic-bezier(.22,1,.36,1) infinite}
+@keyframes pulse{from{transform:scale(1);opacity:.7}to{transform:scale(var(--ps,2.6));opacity:0}}
 .seg{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:10px}
 .seg i{height:6px;border-radius:3px;background:var(--line)}
 .hdr{background:var(--headerBg);border-radius:18px;padding:14px;display:flex;flex-wrap:wrap;gap:8px}
@@ -117,36 +119,93 @@ td.n{text-align:right;white-space:nowrap}
 .legs .mid{flex:1;min-width:56px;padding-top:6px;text-align:center;font:700 12px/14px Onest,sans-serif;color:var(--inkMuted)}
 .legs .mid i{display:block;height:2px;background:var(--line);margin-top:4px}
 .card .rel{font-weight:700;font-size:14px;color:var(--inkMuted)}
+/* SlideToConfirm.tsx: 72 px track, 60 px thumb at a 6 px inset, label from 80 px. The label is drawn twice
+   (ink on the track, light inside the fill). Grabbing morphs the arrow into a bus whose wheels roll with the
+   finger; a confirm snaps to the end over motion.base, turns the fill green and the thumb white, revs the bus
+   and puffs exhaust, then re-arms after 1.5 s. Released early, it snaps back over motion.snapBack (easing.inOut). */
 .track{height:72px;border-radius:999px;background:var(--surface2);position:relative;overflow:hidden;touch-action:none;user-select:none}
-.track .lbl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 16px 0 80px;font:700 18px/22px Onest,sans-serif;white-space:nowrap;pointer-events:none}
-.track .lbl em{font-style:normal;letter-spacing:-3px;margin-left:8px}
+.track .lbl{position:absolute;left:0;top:0;bottom:0;width:100%;display:flex;align-items:center;justify-content:center;padding:0 16px 0 80px;font:700 18px/22px Onest,sans-serif;white-space:nowrap;pointer-events:none;color:var(--ink)}
+.track .lbl em{font-style:normal;letter-spacing:-3px;margin-left:8px;display:inline-block;animation:chev 1.6s cubic-bezier(.65,0,.35,1) infinite;transition:opacity .32s}
+@keyframes chev{0%,100%{opacity:.25;transform:translateX(0)}50%{opacity:.7;transform:translateX(6px)}}
+.track.grab .lbl em,.track.done .lbl em{animation:none;opacity:0}
 .track .fill{position:absolute;left:0;top:0;bottom:0;width:72px;border-radius:999px;background:var(--brand);overflow:hidden;pointer-events:none}
-.track .fill .lbl{width:var(--tw);color:var(--onBrand);right:auto}
-.thumb{position:absolute;left:6px;top:6px;width:60px;height:60px;border-radius:50%;background:var(--brand);border:0;display:grid;place-items:center;cursor:grab;color:var(--onBrand);padding:0}
+.track .fill .lbl{width:var(--tw);color:var(--onBrand)}
+.thumb{position:absolute;left:6px;top:6px;width:60px;height:60px;border-radius:50%;background:var(--brand);border:0;display:grid;place-items:center;cursor:grab;color:var(--onBrand);padding:0;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:background-color .24s}
+.thumb .ic{position:absolute;display:grid;place-items:center;transition:opacity .32s cubic-bezier(.34,1.56,.64,1),transform .32s cubic-bezier(.34,1.56,.64,1)}
+.thumb .ic-bus{opacity:0;transform:scale(.4) rotate(-20deg)}
+.track.grab .thumb .ic-arrow{opacity:0;transform:scale(.4) rotate(90deg)}
+.track.grab .thumb .ic-bus{opacity:1;transform:none}
+.thumb .ic-bus .body{animation:bob .28s cubic-bezier(.65,0,.35,1) infinite alternate;animation-play-state:paused}
+.track.grab:not(.done) .thumb .ic-bus .body{animation-play-state:running}
+@keyframes bob{to{transform:translateY(-.6px)}}
+.track.done .thumb{background:#fff;color:var(--success)}
 .track.done .fill{background:var(--success)}
-.track.done .lbl{padding:0 84px 0 24px}
-.track.done .thumb{background:var(--success)}
-.track.snap .fill,.track.snap .thumb{transition:width .32s cubic-bezier(.22,1,.36,1),transform .32s cubic-bezier(.22,1,.36,1)}
-.track.bd{background:var(--dangerSoft)}
-.track.bd .fill{background:var(--dangerFill);opacity:.18}
-.track.bd .lbl{color:var(--danger)}
-.track.bd .thumb{background:var(--danger)}
-.track.bd.done .fill{opacity:1}
-.track.bd.done .lbl{color:#fff}
-.track.bd.done .thumb{background:#fff;color:var(--dangerFill)}
+.track.done .fill .lbl{color:var(--onSuccess)}
+.track.done .thumb .ic-bus{animation:rev .45s steps(1,end)}
+@keyframes rev{0%{translate:-1px .5px}20%{translate:1px -.5px}40%{translate:-1px 0}60%{translate:1px .5px}80%,100%{translate:0 0}}
+.track.snap .fill{transition:width .32s cubic-bezier(.65,0,.35,1)}
+.track.snap .thumb{transition:transform .32s cubic-bezier(.65,0,.35,1),background-color .24s}
+.track.go .fill{transition:width .24s cubic-bezier(.22,1,.36,1)}
+.track.go .thumb{transition:transform .24s cubic-bezier(.22,1,.36,1),background-color .24s}
+.puff{position:absolute;width:14px;height:14px;border-radius:50%;background:var(--puff);opacity:0;pointer-events:none}
+.track.done .puff{animation:puff .9s cubic-bezier(.22,1,.36,1) both}
+@keyframes puff{0%{opacity:.9;transform:translate(0,0) scale(.35)}60%{opacity:.6}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(var(--s))}}
+/* BreakdownSlide.tsx: a 64 px danger track, 52 px thumb, 16 px label. The fill slides in from the left at 18 %
+   opacity; once reported it is solid, the thumb turns white with a ✓, and it stays that way until Undo. */
+.track.bd{height:64px;background:var(--dangerSoft)}
+.track.bd .lbl{padding:0 16px 0 64px;font-size:16px;line-height:20px;color:var(--danger)}
+.track.bd .lbl em{animation-name:chevBd}
+@keyframes chevBd{0%,100%{opacity:.35;transform:translateX(0)}50%{opacity:.85;transform:translateX(6px)}}
+.track.bd .fill{width:100%;background:var(--dangerFill);opacity:.18;transform:translateX(calc(var(--x,0px) - var(--max,0px)))}
+.track.bd .fill .lbl{display:none}
+.track.bd>.lbl{z-index:1}.track.bd .thumb{z-index:2}
+.track.bd .thumb{width:52px;height:52px;background:var(--danger);color:#fff;box-shadow:none}
+.track.bd.snap .fill{transition:transform .32s cubic-bezier(.65,0,.35,1)}
+.track.bd.go .fill{transition:transform .24s cubic-bezier(.22,1,.36,1)}
+.track.bd.done .fill{opacity:1;background:var(--dangerFill)}
+.track.bd.done .lbl{padding-left:20px;color:#fff}
+.track.bd.done .thumb{background:#fff;color:var(--dangerFill);cursor:default}
+.track.bd.done .thumb b{font:800 24px/28px Onest,sans-serif}
+.bdrow{display:flex;justify-content:flex-end;min-height:24px}
+.undo{background:none;border:0;padding:4px 8px;font:700 15px Onest,sans-serif;color:var(--brandText);cursor:pointer;visibility:hidden}
+.undo.show{visibility:visible}
+/* NowCard.tsx HoldBar: 72 px, radius 18. Fills linearly over 1.2 s; an early release drains at 3×.
+   The trip completes as the finger lifts, and moving more than 24 px cancels. */
 .hold{height:72px;border-radius:18px;background:var(--surface2);position:relative;overflow:hidden;display:grid;place-items:center;font:700 17px Onest,sans-serif;color:var(--ink);cursor:pointer;user-select:none;touch-action:none;border:0;width:100%}
 .hold i{position:absolute;inset:0;background:var(--success);transform:translateX(-100%)}
 .hold span{position:relative}
-.hold.over span{color:var(--onBrand)}
-.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-@media(max-width:420px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.tile{min-height:112px;border-radius:16px;border:1.5px solid transparent;background:var(--surface);padding:16px 8px 12px;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;color:var(--ink);font:700 14px/18px Onest,sans-serif;text-align:center;position:relative}
-.tile .it{width:46px;height:46px;border-radius:14px;background:var(--surface2);display:grid;place-items:center}
+.hold.over span{color:var(--onSuccess)}
+/* ReportTile.tsx: three tiles in a row, press scale 0.97. A tap plays the icon's one-off "send" move (700 ms),
+   then the tile turns yellow and the ✓ badge springs in; a tap while sending shakes; a tap on an open report withdraws it. */
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{min-height:112px;border-radius:16px;border:1.5px solid transparent;background:var(--surface);padding:16px 8px 12px;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;color:var(--ink);font:700 14px/18px Onest,sans-serif;text-align:center;position:relative;transition:transform .12s cubic-bezier(.22,1,.36,1)}
+.tile:active{transform:scale(.97)}
+.tile .it{width:46px;height:46px;border-radius:14px;background:var(--surface2);display:grid;place-items:center;--bgInk:var(--surface2)}
 .tile.on{background:var(--warnSoft);border-color:var(--warn);color:var(--warnInk)}
 .tile.on .it{background:var(--warn);color:var(--onWarn);--bgInk:var(--warn)}
-.tile .it{--bgInk:var(--surface2)}
-.tile .ok{display:none;position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:var(--warn);color:var(--onWarn);font-size:12px;line-height:20px}
-.tile.on .ok{display:block}
+.tile .ok{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:var(--warn);color:var(--onWarn);font:800 12px/20px Onest,sans-serif;transform:scale(0);opacity:0;transition:transform .175s,opacity .175s}
+.tile.on .ok{transform:scale(1);opacity:1;transition:transform .35s cubic-bezier(.34,1.8,.64,1),opacity .1s}
+.tile.shake{animation:shake .4s}
+@keyframes shake{17%{transform:translateX(-6px)}50%{transform:translateX(6px)}83%{transform:translateX(-4px)}100%{transform:translateX(0)}}
+.tile svg *{transform-box:view-box}
+.tile .hand{transform-origin:12px 12px}
+.tile .lamps{opacity:0}
+.tile .badge2{transform-origin:18.6px 6.4px}
+.tile.send .hand{animation:spin .7s cubic-bezier(.65,0,.35,1)}
+.tile.on:not(.send) .hand{animation:spin 4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tile.send .car{animation:dip .5s}
+@keyframes dip{20%{transform:translateY(1.5px) scaleY(.96)}55%{transform:translateY(-.4px)}80%{transform:translateY(.2px)}100%{transform:none}}
+.tile.send .lamps{animation:flash .35s 4}
+@keyframes flash{50%{opacity:1}}
+.tile.on:not(.send) .lamps{animation:lamp 1.2s infinite}
+@keyframes lamp{0%{opacity:0}25%{opacity:1}50%,100%{opacity:0}}
+.tile.send .badge2{animation:pop .5s}
+@keyframes pop{28%{transform:scale(1.35)}60%{transform:scale(.92)}100%{transform:scale(1)}}
+.tile.send .fig{animation:hop .55s}
+@keyframes hop{30%{transform:translateY(-5px)}65%{transform:translateY(1px)}100%{transform:none}}
+.tile.on:not(.send) .badge2{animation:breathe 1.1s cubic-bezier(.65,0,.35,1) infinite}
+@keyframes breathe{50%{transform:scale(1.22)}}
 .banner{display:flex;gap:12px;align-items:flex-start;border-radius:18px;border:1.5px solid var(--warn);background:var(--warnSoft);padding:12px 14px}
 .banner .bt{width:32px;height:32px;border-radius:10px;background:var(--warn);color:var(--onWarn);display:grid;place-items:center;flex:none}
 .banner b{display:block;font-size:15px;line-height:20px}
@@ -170,7 +229,9 @@ td.n{text-align:right;white-space:nowrap}
 .shots figcaption{font-size:14px;font-weight:700;margin-top:8px}
 .note{font-size:13px;color:var(--pgMuted)}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--pgLine)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--pgMuted)}.stack td:empty{display:none}.typerow{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:reduce){.live .dot::after{animation:none;opacity:0}.track.snap .fill,.track.snap .thumb{transition:none}}
+/* Reduce Motion: decorative loops never start (pulses, chevrons, bob, rev, exhaust, icon moves); the arrow and
+   bus cross-fade in 150 ms; functional motion (snap back, confirm, hold) still runs, as with `functional` in theme.ts. */
+@media(prefers-reduced-motion:reduce){.live .dot::after{display:none}.track .lbl em{animation:none;opacity:.25}.track.bd .lbl em{opacity:.35}.thumb .ic{transition:opacity .15s linear;transform:none!important}.thumb .ic-bus .body,.track.done .thumb .ic-bus,.track.done .puff{animation:none}.tile *,.tile.shake{animation:none!important}.tile .ok{transition:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -247,13 +308,13 @@ td.n{text-align:right;white-space:nowrap}
     <h3>Compact card: later jobs</h3>
     <div class="sp" data-spec="compact"></div>
     <h3>Slide to confirm (reversible steps)</h3>
-    <p>Confirms at 85% of the track. Released earlier, it snaps back in 320 ms. On confirm the arrow becomes a bus and the fill turns green.</p>
+    <p>Grab it and the arrow turns into a bus whose wheels roll with your finger. Past 85% of the track it confirms: the fill turns green, the bus revs and puffs exhaust, and the label reads the new status with a ✓. Released earlier, it snaps back in 320 ms.</p>
     <div class="sp" data-spec="slide" data-on="surface"></div>
     <h3>Hold to complete (irreversible)</h3>
-    <p>Fills over 1.2 s. Let go early and it drains at 3× speed.</p>
+    <p>Fills over 1.2 s and completes when you let go. Let go early, or move more than 24 px, and it drains at 3× speed.</p>
     <div class="sp" data-spec="hold" data-on="surface"></div>
     <h3>Need help: report tiles and the breakdown slider</h3>
-    <p>A sent report turns its tile yellow; tap again to withdraw. A breakdown is a full-width slider, because it calls dispatch.</p>
+    <p>A tap plays the icon's send move, then the tile turns yellow with a ✓ while dispatch knows; tap again to withdraw. A breakdown is a full-width slider, because it calls dispatch; it stays reported until Undo.</p>
     <div class="sp" data-spec="reports"></div>
     <h3>Status and connection</h3>
     <div class="sp" data-spec="status" data-on="surface"></div>
@@ -307,18 +368,21 @@ const STATUS_LABEL = {not_started:'Not started',on_the_way:'On the way',arrived_
 const FLOW = Object.keys(STATUS_LABEL);
 
 // Scope variables: each Day/Night panel reads its own tokens.
-const css = Object.entries(T).map(([k,c]) => `.${k}{${Object.entries(c).filter(([,v])=>typeof v==='string').map(([n,v])=>`--${n}:${v}`).join(';')};--brandText:${k==='day'?c.brand:c.accentSky};--heroShadow:${k==='day'?'0 14px 30px rgba(15,31,92,.28)':'none'};--cardShadow:${k==='day'?'0 1px 2px rgba(20,30,80,.06)':'none'};--cardBorder:${k==='day'?'0':'1px solid '+c.line};--sheetShadow:${k==='day'?'0 -10px 32px rgba(14,22,56,.18)':'none'}}`).join('');
+const css = Object.entries(T).map(([k,c]) => `.${k}{${Object.entries(c).filter(([,v])=>typeof v==='string').map(([n,v])=>`--${n}:${v}`).join(';')};--brandText:${k==='day'?c.brand:c.accentSky};--onSuccess:${k==='day'?'#ffffff':c.onWarn};--puff:${k==='day'?'rgba(255,255,255,0.85)':'rgba(230,235,245,0.8)'};--heroShadow:${k==='day'?'0 14px 30px rgba(15,31,92,.28)':'none'};--cardShadow:${k==='day'?'0 1px 2px rgba(20,30,80,.06)':'none'};--cardBorder:${k==='day'?'0':'1px solid '+c.line};--sheetShadow:${k==='day'?'0 -10px 32px rgba(14,22,56,.18)':'none'}}`).join('');
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
 // Icons: 24-unit grid, stroke 2, round caps, 14% tint, as in ReportIcons.tsx.
 const sv = (b, s=26) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
 const I = {
-  clock: sv('<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".14"/><path d="M12 12l3.4 2.2M12 12V6.8"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>'),
-  traffic: sv('<path d="M4 11.5l1.7-4.4A2 2 0 017.6 5.8h8.8a2 2 0 011.9 1.3l1.7 4.4"/><rect x="3" y="11" width="18" height="6.5" rx="2" fill="currentColor" fill-opacity=".14"/><path d="M5.5 17.5v1.7M18.5 17.5v1.7" stroke-width="2.4"/><circle cx="7.3" cy="14.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="16.7" cy="14.2" r="1.5" fill="currentColor" stroke="none"/>'),
-  passenger: sv('<circle cx="10.5" cy="8" r="3.6" fill="currentColor" fill-opacity=".14"/><path d="M3.8 20c.4-3.6 3.2-6 6.7-6s6.3 2.4 6.7 6" fill="currentColor" fill-opacity=".14"/><circle cx="18.6" cy="6.4" r="3.6" fill="currentColor" stroke="none"/><path d="M18.6 4.6v2.2" stroke="var(--bgInk,#fff)" stroke-width="1.7"/>'),
+  // Report icons with the parts ReportIcons.tsx animates: the clock's minute hand, the car and its amber lamps, the passenger and the "!" badge.
+  clock: sv('<circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".14"/><path d="M12 12l3.4 2.2"/><path class="hand" d="M12 12V6.8"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>'),
+  traffic: sv('<g class="car"><path d="M4 11.5l1.7-4.4A2 2 0 017.6 5.8h8.8a2 2 0 011.9 1.3l1.7 4.4"/><rect x="3" y="11" width="18" height="6.5" rx="2" fill="currentColor" fill-opacity=".14"/><path d="M5.5 17.5v1.7M18.5 17.5v1.7" stroke-width="2.4"/><circle cx="7.3" cy="14.2" r="1.5" fill="currentColor" stroke="none"/><circle cx="16.7" cy="14.2" r="1.5" fill="currentColor" stroke="none"/><g class="lamps" fill="#ff9f1a" stroke="none"><circle cx="7.3" cy="14.2" r="1.5"/><circle cx="16.7" cy="14.2" r="1.5"/></g></g>'),
+  passenger: sv('<g class="fig"><circle cx="10.5" cy="8" r="3.6" fill="currentColor" fill-opacity=".14"/><path d="M3.8 20c.4-3.6 3.2-6 6.7-6s6.3 2.4 6.7 6" fill="currentColor" fill-opacity=".14"/></g><g class="badge2"><circle cx="18.6" cy="6.4" r="3.6" fill="currentColor" stroke="none"/><path d="M18.6 4.6v2.2" stroke="var(--bgInk,#fff)" stroke-width="1.7"/><circle cx="18.6" cy="8.5" r=".9" fill="var(--bgInk,#fff)" stroke="none"/></g>'),
   arrow: sv('<path d="M5 12h13M13 6l6 6-6 6" stroke-width="2.6"/>', 28),
-  bus: sv('<rect x="2.5" y="6" width="19" height="10" rx="2.5" fill="currentColor" fill-opacity=".2"/><path d="M2.5 11h19M8 6v5M14 6v5"/><circle cx="7" cy="17.5" r="1.8" fill="currentColor"/><circle cx="17" cy="17.5" r="1.8" fill="currentColor"/>', 34),
-  wrench: sv('<path d="M14.7 6.3a4 4 0 00-5.4 5.1L4 16.7 7.3 20l5.3-5.3a4 4 0 005.1-5.4l-2.4 2.4-2.6-.7-.7-2.6z" fill="currentColor" fill-opacity=".14"/>', 28),
+  // BusSideIcon.tsx: side view facing right on a 32-unit grid, 38 px; the wheels have spokes so their rotation shows.
+  bus: `<svg width="38" height="38" viewBox="0 0 32 32" aria-hidden="true"><g class="body"><path d="M4 9.5a3 3 0 013-3h15.5c2.2 0 4.2 1.4 4.9 3.5l1.3 4a3 3 0 01.3 1.3V21a2 2 0 01-2 2H6a2 2 0 01-2-2z" fill="currentColor"/><path d="M7 10h4v4H7zM13 10h4v4h-4zM19 10h3.6a1 1 0 01.95.7L24.8 14H19z" fill="#bcd3ff"/><rect x="2.4" y="19.4" width="2.6" height="1.8" rx=".6" fill="currentColor"/></g>${[10,23].map(cx=>`<g class="wheel" data-cx="${cx}"><circle cx="${cx}" cy="23" r="3.1" fill="#1d2030" stroke="#fff" stroke-width="1.2"/><path d="M${cx} 20.6v4.8M${cx-2.4} 23h4.8" stroke="#fff" stroke-width=".9" stroke-linecap="round"/></g>`).join('')}</svg>`,
+  // MaterialCommunityIcons "wrench-outline" at 24 px in the app.
+  wrench: sv('<path d="M14.7 6.3a4 4 0 00-5.4 5.1L4 16.7 7.3 20l5.3-5.3a4 4 0 005.1-5.4l-2.4 2.4-2.6-.7-.7-2.6z"/>', 24),
   check: sv('<path d="M5 12.5l4.5 4.5L19 7.5" stroke-width="2.6"/>', 28),
   calendar: sv('<rect x="3.5" y="5" width="17" height="15" rx="3" fill="currentColor" fill-opacity=".14"/><path d="M3.5 10h17M8 3v4M16 3v4"/>', 36),
   calendarCheck: sv('<rect x="3.5" y="5" width="17" height="15" rx="3" fill="currentColor" fill-opacity=".14"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15l2 2 4-4"/>', 36),
@@ -350,12 +414,11 @@ const SPECS = {
   slide: () => slideHTML('Arrived at pickup', ''),
   hold: () => `<button class="hold" type="button" aria-label="Complete trip. Press and hold. This can't be undone."><i></i><span>Hold to complete trip · 1.2 s</span></button>`,
   reports: () => `<div class="col"><div class="tiles">
-      ${[['clock','Running late'],['traffic','Stuck in traffic'],['passenger','Passenger issue']].map(([ic,l])=>`<button type="button" class="tile" aria-pressed="false"><span class="it">${I[ic]}</span>${l}<span class="ok">✓</span></button>`).join('')}
-      <button type="button" class="tile on" aria-pressed="true"><span class="it">${I.clock}</span>Running late<span class="ok">✓</span></button>
-    </div>${slideHTML('Slide to report breakdown','bd')}</div>`,
+      ${[['clock','Running late',true],['traffic','Stuck in traffic'],['passenger','Passenger issue']].map(([ic,l,on])=>`<button type="button" class="tile${on?' on':''}" aria-pressed="${!!on}"><span class="it">${I[ic]}</span>${l}<span class="ok" aria-hidden="true">✓</span></button>`).join('')}
+    </div><div>${slideHTML('Slide to report breakdown','bd')}<div class="bdrow"><button type="button" class="undo">Undo</button></div></div></div>`,
   status: () => `<div class="col"><div class="row">${FLOW.map(pill).join('')}</div>
     <div>${pill('in_progress')}<div class="seg">${FLOW.map((s,i)=>`<i style="${i<=3?'background:var(--st-in_progress)':''}"></i>`).join('')}</div></div>
-    <div class="hdr"><span class="conn" style="--c:var(--success)"><span class="dot"></span>Live</span><span class="conn" style="--c:var(--accentSky)"><span class="dot"></span>Syncing</span><span class="conn" style="--c:var(--danger)"><span class="dot"></span>Offline</span></div></div>`,
+    <div class="hdr"><span class="conn live" style="--c:var(--success);--ps:1.8;--pd:2s"><span class="dot"></span>Live</span><span class="conn" style="--c:var(--accentSky)"><span class="dot"></span>Syncing</span><span class="conn" style="--c:var(--danger)"><span class="dot"></span>Offline</span></div></div>`,
   buttons: () => `<div class="col"><button class="btn lg b-primary" type="button">I'm on the way</button><div class="row">
     <button class="btn b-secondary" type="button">Refresh</button><button class="btn b-outline" type="button">Copy address</button><button class="btn b-warn" type="button">Confirm change</button><button class="btn b-danger" type="button">Log out</button><button class="btn b-primary" type="button" disabled>Disabled</button></div></div>`,
   sheet: () => `<div class="col"><div class="banner" role="status"><span class="bt">${I.wifiOff}</span><div><b>No signal</b><span>Showing the schedule saved at 07:58 · 2 updates will send when you're back online</span></div></div>
@@ -379,14 +442,16 @@ const STATES = [
 
 function heroHTML(){
   return `<div class="hero" data-hero><svg class="rb" aria-hidden="true"></svg>
-    <div class="t1"><span class="cap"><span class="live" style="--c:#5ab8ff"><span class="dot" style="width:9px;height:9px"></span></span>Now · in progress</span><span class="plate">M-RK 4521</span></div>
+    <div class="t1"><span class="cap"><span class="live" style="--c:#5ab8ff;--ps:2"><span class="dot" style="width:9px;height:9px"></span></span>Now · in progress</span><span class="plate">M-RK 4521</span></div>
     <div class="key">Next stop</div><div class="name">Garching Forschungszentrum</div><div class="detail">Bus stop B</div>
     <div class="tr"><span class="time">08:42</span><span class="chip">in 6 min</span></div>
     <div class="foot">Then <b>Siemens Campus</b> · 09:05</div></div>`;
 }
 function slideHTML(label, kind){
-  const thumb = kind==='bd' ? I.wrench : I.arrow;
-  return `<div class="track ${kind}" data-label="${label}"><div class="lbl">${kind==='bd'?label:'Slide · '+label}<em>›››</em></div><div class="fill"><div class="lbl">${kind==='bd'?label:'Slide · '+label}<em>›››</em></div></div><button class="thumb" type="button" aria-label="${kind==='bd'?'Slide to report a breakdown':'Slide to confirm: '+label}">${thumb}</button></div>`;
+  const bd = kind==='bd', text = bd ? label : 'Slide · '+label;
+  const thumb = bd ? `<span class="ic">${I.wrench}</span>` : `<span class="ic ic-arrow">${I.arrow}</span><span class="ic ic-bus">${I.bus}</span>`;
+  const puffs = bd ? '' : '<span class="puff"></span>'.repeat(4);
+  return `<div class="track ${kind}" data-label="${label}"><div class="lbl">${text}<em>›››</em></div><div class="fill">${puffs}<div class="lbl">${text}<em>›››</em></div></div><button class="thumb" type="button" aria-label="${bd?'Slide to report a breakdown':'Slide to confirm: '+label}">${thumb}</button></div>`;
 }
 
 // Render each spec into a Day and a Night panel.
@@ -449,44 +514,89 @@ if (!reduce) {
   requestAnimationFrame(tick);
 }
 
-// Slide to confirm
+// Slide to confirm and the breakdown slide (SlideToConfirm.tsx, BreakdownSlide.tsx)
+const CONFIRM_AT = .85, CONFIRMED_MS = 1500, WHEEL_DEG_PER_PX = 3.2;
+const hhmm = () => new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 for (const tr of document.querySelectorAll('.track')) {
   const th=tr.querySelector('.thumb'), fill=tr.querySelector('.fill'), bd=tr.classList.contains('bd');
-  const label=tr.dataset.label, lbls=tr.querySelectorAll('.lbl');
-  let x=0, start=0, drag=false, max=0;
-  const set = v => { x=v; th.style.transform=`translateX(${v}px)`; fill.style.width=`${v+72}px`; };
-  const measure = () => { max = tr.clientWidth-72; tr.style.setProperty('--tw', tr.clientWidth+'px'); };
-  new ResizeObserver(measure).observe(tr);
-  const confirm = () => {
-    tr.classList.add('snap','done'); set(max);
-    lbls.forEach(l=>l.textContent = bd ? 'Breakdown reported · 08:34' : label+' ✓');
-    th.innerHTML = bd ? I.check : I.bus;
-    setTimeout(() => { tr.classList.remove('done'); lbls.forEach(l=>l.innerHTML=(bd?label:'Slide · '+label)+'<em>›››</em>'); th.innerHTML = bd?I.wrench:I.arrow; set(0); }, bd?2600:1500);
+  const label=tr.dataset.label, lbls=tr.querySelectorAll('.lbl'), wheels=tr.querySelectorAll('.wheel'), puffs=tr.querySelectorAll('.puff');
+  const undo = bd ? tr.parentElement.querySelector('.undo') : null;
+  const rest = bd ? 64 : 72; // the thumb's diameter plus both insets
+  const idle = bd ? label : 'Slide · '+label;
+  let x=0, start=0, startY=0, drag=false, active=false, max=0, timer=0;
+  const set = v => {
+    x=v; th.style.transform=`translateX(${v}px)`;
+    if (bd) tr.style.setProperty('--x', v+'px'); else fill.style.width=`${v+rest}px`;
+    if (!reduce) wheels.forEach(w => w.setAttribute('transform', `rotate(${v*WHEEL_DEG_PER_PX} ${w.dataset.cx} 23)`));
   };
-  th.addEventListener('pointerdown', e => { if(tr.classList.contains('done')) return; drag=true; start=e.clientX-x; tr.classList.remove('snap'); th.setPointerCapture(e.pointerId); });
-  th.addEventListener('pointermove', e => { if(drag) set(Math.max(0,Math.min(max,e.clientX-start))); });
-  const up = () => { if(!drag) return; drag=false; if (x >= max*.85) confirm(); else { tr.classList.add('snap'); set(0); } };
+  const label_ = html => lbls.forEach(l => l.innerHTML = html);
+  const measure = () => { max = Math.max(0, tr.clientWidth-rest); tr.style.setProperty('--tw', tr.clientWidth+'px'); tr.style.setProperty('--max', max+'px'); if (tr.classList.contains('done')) set(max); };
+  new ResizeObserver(measure).observe(tr);
+  const motionClass = c => { tr.classList.remove('snap','go'); tr.classList.add(c); };
+  const confirm = () => {
+    if (tr.classList.contains('done')) return;
+    motionClass('go'); tr.classList.add('grab','done'); set(max);
+    if (bd) {
+      label_(`Breakdown reported · ${hhmm()}`); th.innerHTML = '<b>✓</b>'; th.setAttribute('aria-disabled','true'); undo.classList.add('show');
+      return; // stays reported until the report is undone
+    }
+    label_(label+' ✓');
+    puffs.forEach((p,k) => { p.style.cssText = `left:${6+max+60/2-19+3.7*38/32-7}px;top:${6+30-19+20.3*38/32-7}px;animation-delay:${180+k*90}ms;--dx:${-26-k*10-Math.random()*6}px;--dy:${-8-k*6-Math.random()*3}px;--s:${1.4+k/3}`; });
+    clearTimeout(timer);
+    timer = setTimeout(() => { tr.classList.remove('done','go','grab'); label_(idle+'<em>›››</em>'); set(0); }, CONFIRMED_MS);
+  };
+  const snapBack = () => { motionClass('snap'); tr.classList.remove('grab'); set(0); };
+  th.addEventListener('pointerdown', e => {
+    if (tr.classList.contains('done')) return;
+    drag=true; active=false; start=e.clientX-x; startY=e.clientY; tr.classList.remove('snap','go');
+    if (!bd) tr.classList.add('grab');
+    th.setPointerCapture(e.pointerId);
+  });
+  th.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dy = e.clientY-startY;
+    if (!active) { if (Math.abs(dy) > 12) { drag=false; snapBack(); return; } if (Math.abs(e.clientX-start) < 10) return; active=true; }
+    set(Math.max(0, Math.min(max, e.clientX-start)));
+  });
+  const up = () => { if (!drag) return; drag=false; if (active && max>0 && x >= max*CONFIRM_AT) confirm(); else snapBack(); };
   th.addEventListener('pointerup', up); th.addEventListener('pointercancel', up);
-  th.addEventListener('keydown', e => { if(e.key==='Enter'||e.key===' '){ e.preventDefault(); if(!tr.classList.contains('done')) confirm(); } });
+  th.addEventListener('keydown', e => { if (e.key==='Enter'||e.key===' ') { e.preventDefault(); confirm(); } });
+  undo?.addEventListener('click', () => { tr.classList.remove('done','grab'); th.innerHTML = `<span class="ic">${I.wrench}</span>`; th.removeAttribute('aria-disabled'); label_(idle+'<em>›››</em>'); undo.classList.remove('show'); snapBack(); });
 }
 
-// Hold to complete
+// Hold to complete (NowCard.tsx HoldBar)
 for (const b of document.querySelectorAll('.hold')) {
-  const bar=b.querySelector('i'), txt=b.querySelector('span');
-  let p=0, raf=0, last=0, dir=0, done=false;
-  const frame = t => { const dt=t-last; last=t; p=Math.max(0,Math.min(1,p+dir*dt/(dir>0?1200:400)));
-    bar.style.transform=`translateX(${(p-1)*100}%)`; b.classList.toggle('over',p>.5);
-    if(p>=1&&!done){ done=true; dir=0; txt.textContent='✓ Trip completed'; setTimeout(()=>{done=false;p=0;bar.style.transform='translateX(-100%)';b.classList.remove('over');txt.textContent='Hold to complete trip · 1.2 s';},1800); }
-    if(dir!==0&&(p>0&&p<1)) raf=requestAnimationFrame(frame); };
-  const go = d => { if(done) return; dir=d; cancelAnimationFrame(raf); last=performance.now(); raf=requestAnimationFrame(frame); };
-  b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); go(1); });
-  b.addEventListener('pointerup', () => go(-1)); b.addEventListener('pointercancel', () => go(-1));
-  b.addEventListener('keydown', e => { if((e.key==='Enter'||e.key===' ')&&!e.repeat){ e.preventDefault(); go(1);} });
-  b.addEventListener('keyup', e => { if(e.key==='Enter'||e.key===' ') go(-1); });
+  const bar=b.querySelector('i'), txt=b.querySelector('span'), idleText=txt.textContent;
+  let p=0, raf=0, last=0, dir=0, finished=false, done=false, sx=0, sy=0;
+  const frame = t => {
+    const dt=t-last; last=t;
+    p = Math.max(0, Math.min(1, p + dir*dt/(dir>0 ? 1200 : 400)));
+    bar.style.transform=`translateX(${(p-1)*100}%)`; b.classList.toggle('over', p>.5);
+    if (p>=1 && dir>0) { finished=true; dir=0; }
+    if (dir!==0 && p>0 && p<1) raf=requestAnimationFrame(frame);
+  };
+  const go = d => { if (done) return; dir=d; cancelAnimationFrame(raf); last=performance.now(); raf=requestAnimationFrame(frame); };
+  const complete = () => { done=true; txt.textContent='✓ Trip completed'; setTimeout(()=>{ done=finished=false; p=0; bar.style.transform='translateX(-100%)'; b.classList.remove('over'); txt.textContent=idleText; }, 1800); };
+  // The action runs as the finger lifts, never under an active pointer.
+  const release = () => { if (done) return; if (finished) complete(); else go(-1); };
+  b.addEventListener('pointerdown', e => { if (done||finished) return; sx=e.clientX; sy=e.clientY; b.setPointerCapture(e.pointerId); go(1); });
+  b.addEventListener('pointermove', e => { if (dir>0 && Math.hypot(e.clientX-sx, e.clientY-sy) > 24) { finished=false; go(-1); } });
+  b.addEventListener('pointerup', release); b.addEventListener('pointercancel', release);
+  b.addEventListener('keydown', e => { if ((e.key==='Enter'||e.key===' ') && !e.repeat) { e.preventDefault(); if (!finished) go(1); } });
+  b.addEventListener('keyup', e => { if (e.key==='Enter'||e.key===' ') release(); });
 }
 
-// Report tiles
-for (const t of document.querySelectorAll('.tile')) t.addEventListener('click', () => { const on=t.classList.toggle('on'); t.setAttribute('aria-pressed', on); });
+// Report tiles (ReportTile.tsx)
+for (const t of document.querySelectorAll('.tile')) {
+  let sending = false;
+  t.addEventListener('click', () => {
+    if (t.classList.contains('on') && !sending) { t.classList.remove('on'); t.setAttribute('aria-pressed','false'); return; }
+    if (sending) { if (!reduce) { t.classList.remove('shake'); void t.offsetWidth; t.classList.add('shake'); } return; }
+    sending = true; t.classList.add('send');
+    setTimeout(() => { sending=false; t.classList.remove('send'); t.classList.add('on'); t.setAttribute('aria-pressed','true'); }, reduce ? 0 : 700);
+  });
+  t.addEventListener('animationend', e => { if (e.animationName==='shake') t.classList.remove('shake'); });
+}
 }
 </script>
 </body>

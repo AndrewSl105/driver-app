@@ -11,7 +11,7 @@
 ![TanStack Query](https://img.shields.io/badge/TanStack%20Query-v5-FF4154?logo=reactquery&logoColor=white)
 ![Platforms](https://img.shields.io/badge/iOS%20·%20Android%20·%20Web-Expo%20Go-555)
 
-[Brief](#-the-brief) · [Quick start](#-quick-start) · [Highlights](#-product-highlights) · [Features](#-screens--features) · [Under the hood](#-under-the-hood) · [Roadmap](#%EF%B8%8F-what-could-be-added-next)
+[Brief](#-the-brief) · [Quick start](#-quick-start) · [Highlights](#-product-highlights) · [Features](#-screens--features) · [Under the hood](#-under-the-hood) · [Roadmap](#%EF%B8%8F-what-could-be-added-next) · [🎨 Style guide](https://andrewsl105.github.io/driver-app/)
 
 </div>
 
@@ -421,6 +421,8 @@ tool, not a hardened backend.
 
 <details>
 <summary>"Rukh" design system, Day / Night themes, slide &amp; hold, sheets, haptics, dependencies</summary>
+
+> 🎨 **Style guide:** [andrewsl105.github.io/driver-app](https://andrewsl105.github.io/driver-app/): colour, type, spacing, motion, components and screens of the "Rukh" design system.
 
 The visual layer follows the "Rukh" design system with a navy primary, `#001c4f` (`src/shared/ui/theme.ts`). Its Night counterparts (`#1c6cff` brand, `#3d82ff` in progress) are derived from it by the Rukh rule: same hue, the lightest shade that still carries white text at 4.5:1.
 
