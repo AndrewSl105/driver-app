@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import {
   Onest_400Regular,
   Onest_500Medium,
@@ -13,10 +14,11 @@ import { useEffect, type ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AssignmentsProvider, NoticeToasts } from '../entities/assignment';
-import { AuthProvider, useAuth } from '../entities/session';
+import { AuthProvider, useAuth, useAuthFlow } from '../entities/session';
 import { AuthPrompts, FaceIdModal, SessionExpiredPrompt } from '../features/auth';
 import { ChangeAlert } from '../features/acknowledge-change';
 import { OfflineShadeProvider } from '../widgets/screen-header';
+import { queryClient } from '../shared/api/queryClient';
 import { SheetHost } from '../shared/ui/SheetHost';
 import { AppErrorBoundary } from '../shared/ui/states';
 import { ThemeProvider, useTheme } from '../shared/ui/theme';
@@ -43,11 +45,14 @@ export default function RootLayout() {
         {/* A render crash anywhere below, providers included: the crash screen, never a red box. */}
         <AppErrorBoundary systemFont={!fontsLoaded}>
           <ThemeProvider>
-            <AuthProvider>
-              <Navigator fontsReady={fontsLoaded || !!fontError} />
-              {/* Simulated Face ID prompt: above every sheet and both navigation trees. */}
-              <FaceIdModal />
-            </AuthProvider>
+            {/* Server state cache (TanStack Query). Client state stays in its own stores. */}
+            <QueryClientProvider client={queryClient}>
+              <AuthProvider>
+                <Navigator fontsReady={fontsLoaded || !!fontError} />
+                {/* Simulated Face ID prompt: above every sheet and both navigation trees. */}
+                <FaceIdModal />
+              </AuthProvider>
+            </QueryClientProvider>
           </ThemeProvider>
         </AppErrorBoundary>
       </SafeAreaProvider>
@@ -56,7 +61,8 @@ export default function RootLayout() {
 }
 
 function Navigator({ fontsReady }: { fontsReady: boolean }) {
-  const { session, locked, sessionExpired, expireSession, confirmSession } = useAuth();
+  const { session } = useAuth();
+  const { locked, sessionExpired, expireSession, confirmSession } = useAuthFlow();
   const { colors, ready: themeReady } = useTheme();
   const ready = fontsReady && themeReady && session !== undefined;
   // A locked session (simulated Face ID on) stays on the login route: the list never renders underneath.

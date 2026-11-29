@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { activeReport as findActiveReport, type Assignment, formatClockAt, openBreakdown, parseWallClock, type ReportCode } from '../../../entities/assignment/core';
-import { useAssignments } from '../../../entities/assignment';
+import { useAssignmentActions } from '../../../entities/assignment';
 import { BreakdownSlide } from './BreakdownSlide';
 import { CallRow } from '../../../shared/ui/CallRow';
 import { haptics } from '../../../shared/lib/haptics';
@@ -34,7 +34,7 @@ export function DispatchPanel({
   disabled?: boolean;
 }) {
   const { colors } = useTheme();
-  const { sendReport, cancelReport } = useAssignments();
+  const { sendReport, cancelReport } = useAssignmentActions();
   const sheet = useSheet();
   const toast = useToast();
   /** The report whose Undo sheet is open, so withdrawing it from the tile can close that sheet. */

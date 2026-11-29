@@ -20,7 +20,7 @@ import {
   useCountdownAnnouncements,
   useSecondsLeft,
 } from '../../../shared/ui/states';
-import { CompactCard, completedFold, daySummary, daySummaryLine, HeroCard, useAssignments, useCompletedFold, useLingeringIds } from '../../../entities/assignment';
+import { CompactCard, completedFold, daySummary, daySummaryLine, HeroCard, useAssignments, useCompletedFold, useSyncStatus, useLingeringIds } from '../../../entities/assignment';
 import { useAuth } from '../../../entities/session';
 import { CompletedFold } from '../../../widgets/completed-fold';
 import { Button, Entrance, panelStyle, Txt, useNow } from '../../../shared/ui/components';
@@ -50,10 +50,9 @@ export function AssignmentsPage() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
-  const assignmentsState = useAssignments();
-  const { assignments, hydrated, loading, offline, refresh, simulateOffline, setSimulateOffline, hasCache, serverTrouble, nextRetryAt } =
-    assignmentsState;
-  const stale = hasCache && shouldShowOfflineShade(assignmentsState);
+  const { assignments, hydrated, hasCache, outbox } = useAssignments();
+  const { loading, offline, failedSyncs, refresh, serverTrouble, nextRetryAt } = useSyncStatus();
+  const stale = hasCache && shouldShowOfflineShade({ offline, failedSyncs, outbox });
   const dispatchPhone = session?.dispatch.phone;
   const router = useRouter();
   // The pull-to-refresh spinner shows only for a pull. Background syncs (every 15 s, on foreground,
@@ -218,8 +217,6 @@ export function AssignmentsPage() {
               token={session?.token}
               onRefresh={refresh}
               onLogout={logout}
-              simulateOffline={simulateOffline}
-              onSimulateOffline={setSimulateOffline}
             />
           }
         />
@@ -380,20 +377,16 @@ function Footer({
   token,
   onRefresh,
   onLogout,
-  simulateOffline,
-  onSimulateOffline,
 }: {
   token?: string;
   onRefresh: () => Promise<void>;
   onLogout: () => void;
-  simulateOffline: boolean;
-  onSimulateOffline: (on: boolean) => void;
 }) {
   return (
     <View style={styles.footer}>
       <SettingsRows />
       {DEBUG_TOOLS && token ? (
-        <DebugPanel token={token} onRefresh={onRefresh} simulateOffline={simulateOffline} onSimulateOffline={onSimulateOffline} />
+        <DebugPanel token={token} onRefresh={onRefresh} />
       ) : null}
       <Button label="Log out" variant="secondary" onPress={onLogout} />
     </View>

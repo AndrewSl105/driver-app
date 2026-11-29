@@ -11,10 +11,19 @@ import { NetworkError } from './errors';
  * MOCK_FAIL_RATE does, so dispatch can still "change" a job while the driver is offline.
  */
 let simulateOffline = false;
+const offlineListeners = new Set<() => void>();
 export const setSimulateOffline = (on: boolean) => {
   simulateOffline = on;
+  offlineListeners.forEach((l) => l());
 };
 export const isSimulatingOffline = () => simulateOffline;
+/** For the debug UI (client state): re-render when the switch flips. */
+export const subscribeSimulateOffline = (listener: () => void) => {
+  offlineListeners.add(listener);
+  return () => {
+    offlineListeners.delete(listener);
+  };
+};
 
 /**
  * Hold the NEXT request this long before it goes out. Outside the request timeout, so a slow first

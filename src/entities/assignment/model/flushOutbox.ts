@@ -1,7 +1,7 @@
 import { classify, HttpError, toastLine, userMessage } from '../../../shared/api/errors';
 import { isAssignment } from './guards';
 import type { Assignment, PendingOp } from './types';
-import type { AssignmentsAction } from './assignmentsReducer';
+import type { SyncEvent } from './sync';
 
 /**
  * Sends queued driver actions, oldest first. Pure (no React, no RN), so the node tests run it.
@@ -17,14 +17,14 @@ import type { AssignmentsAction } from './assignmentsReducer';
 export type FlushOutcome = 'done' | 'offline' | 'server' | 'unauthorized';
 
 export interface FlushDeps {
-  /** The latest outbox (React state through a ref in the app). */
+  /** The latest outbox (the outbox store in the app). */
   getOutbox: () => readonly PendingOp[];
   send: (op: PendingOp) => Promise<{ assignment: Assignment }>;
-  dispatch: (action: AssignmentsAction) => void;
+  dispatch: (event: SyncEvent) => void;
   /** The op on the wire (it can no longer be withdrawn, only compensated), or null. */
   onInFlight?: (opId: string | null) => void;
   onConfirmed?: () => void;
-  /** Lets React commit between ops, so ops enqueued meanwhile become visible to getOutbox. */
+  /** Lets the UI breathe between ops. */
   yieldToUi?: () => Promise<void>;
   now?: () => string;
   log?: (message: string) => void;

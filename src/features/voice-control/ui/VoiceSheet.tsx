@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { formatClockAt, parseWallClock, type ReportCode } from '../../../entities/assignment/core';
-import { useAssignment, useAssignments } from '../../../entities/assignment';
+import { useAssignment, useAssignments, useSyncStatus } from '../../../entities/assignment';
 import { parseCommand, type Command } from '../model/parseCommand';
 import { DEMO_PHRASES, demoQueue, phrasePicker, recognizer } from '../model/recognizer';
 import { NOT_UNDERSTOOD, planCommand, type VoiceCard, type VoiceIcon, type VoicePlan, type VoiceTone } from '../model/voicePlan';
@@ -96,7 +96,8 @@ export function VoiceSheet({
 }) {
   const { colors } = useTheme();
   const a = useAssignment(assignmentId);
-  const { assignments, outbox, offline } = useAssignments();
+  const { assignments, outbox } = useAssignments();
+  const { offline } = useSyncStatus();
   const picker = useSyncExternalStore(phrasePicker.subscribe, phrasePicker.get, phrasePicker.get);
 
   const [shown, setShown] = useState<Shown>(INITIAL);

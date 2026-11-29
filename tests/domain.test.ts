@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceBlockedReason, applyOutbox, type Assignment, assignmentsReducer, canTransition, endDayOffset, findCurrentJob, formatRelativeStart, groupByDay, initialAssignmentsState, nextStatus, parseWallClock, type PendingOp, STATUS_FLOW } from '../src/entities/assignment/core';
+import { advanceBlockedReason, applyOutbox, type Assignment, applySyncEvent, canTransition, endDayOffset, findCurrentJob, formatRelativeStart, groupByDay, initialSyncModel, nextStatus, parseWallClock, type PendingOp, STATUS_FLOW, type SyncModel } from '../src/entities/assignment/core';
 import { validateIdentifier } from '../src/shared/lib/identifier';
 
 function job(id: string, start: string, end: string, extra: Partial<Assignment> = {}): Assignment {
@@ -130,6 +130,13 @@ const base = job('a', '2026-12-02T05:20:00+01:00', '2026-12-02T06:10:00+01:00', 
 const statusOp: PendingOp = { opId: 'o1', kind: 'status', assignmentId: 'a', from: 'not_started', to: 'on_the_way', at: 'x' };
 const ackOp: PendingOp = { opId: 'o0', kind: 'ack', assignmentId: 'a', version: 2, at: 'x' };
 
+/** The provider's state right after reading a snapshot: this list on the server, these ops queued. */
+const loaded = (server: Assignment[], outbox: PendingOp[]): SyncModel => ({
+  ...initialSyncModel,
+  server: { assignments: server, syncedAt: null },
+  sync: { ...initialSyncModel.sync, outbox },
+});
+
 test('pending actions are replayed on top of server data', () => {
   const [shown] = applyOutbox([base], [ackOp, statusOp]);
   assert.equal(shown.status, 'on_the_way');
@@ -139,26 +146,26 @@ test('pending actions are replayed on top of server data', () => {
 });
 
 test('confirmed op leaves the outbox and updates server state', () => {
-  let s = assignmentsReducer(initialAssignmentsState, { type: 'hydrated', server: [base], outbox: [], lastSyncedAt: null });
-  s = assignmentsReducer(s, { type: 'enqueued', op: statusOp });
-  assert.equal(s.outbox.length, 1);
-  s = assignmentsReducer(s, { type: 'op_confirmed', opId: 'o1', assignment: { ...base, status: 'on_the_way' } });
-  assert.equal(s.outbox.length, 0);
-  assert.equal(s.server[0].status, 'on_the_way');
+  let s = loaded([base], []);
+  s = applySyncEvent(s, { type: 'enqueued', op: statusOp });
+  assert.equal(s.sync.outbox.length, 1);
+  s = applySyncEvent(s, { type: 'op_confirmed', opId: 'o1', assignment: { ...base, status: 'on_the_way' } });
+  assert.equal(s.sync.outbox.length, 0);
+  assert.equal(s.server.assignments[0].status, 'on_the_way');
 });
 
 test('a rejected op also drops later ops for the same job', () => {
   const next: PendingOp = { opId: 'o2', kind: 'status', assignmentId: 'a', from: 'on_the_way', to: 'arrived_at_pickup', at: 'x' };
   const other: PendingOp = { opId: 'o3', kind: 'ack', assignmentId: 'b', version: 2, at: 'x' };
-  let s = assignmentsReducer(initialAssignmentsState, { type: 'hydrated', server: [base], outbox: [statusOp, next, other], lastSyncedAt: null });
-  s = assignmentsReducer(s, { type: 'op_rejected', opId: 'o1', message: 'nope' });
-  assert.deepEqual(s.outbox.map((o) => o.opId), ['o3']);
-  assert.equal(s.notice, 'nope');
+  let s = loaded([base], [statusOp, next, other]);
+  s = applySyncEvent(s, { type: 'op_rejected', opId: 'o1', message: 'nope' });
+  assert.deepEqual(s.sync.outbox.map((o) => o.opId), ['o3']);
+  assert.equal(s.client.notice, 'nope');
 });
 
 test('network failure keeps the outbox', () => {
-  let s = assignmentsReducer(initialAssignmentsState, { type: 'hydrated', server: [base], outbox: [statusOp], lastSyncedAt: null });
-  s = assignmentsReducer(s, { type: 'network_failed' });
-  assert.equal(s.offline, true);
-  assert.equal(s.outbox.length, 1);
+  let s = loaded([base], [statusOp]);
+  s = applySyncEvent(s, { type: 'network_failed' });
+  assert.equal(s.sync.offline, true);
+  assert.equal(s.sync.outbox.length, 1);
 });

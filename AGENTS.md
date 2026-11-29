@@ -37,6 +37,12 @@ Run lint and typecheck before declaring any task done.
 - Keep imports relative. `@/` aliases break the node tests.
 - `npm run lint:layers` enforces these rules, and is part of `npm run check`. See README "Project structure".
 
+## State: server vs client
+
+- Server state, meaning data whose source of truth is the server, lives in TanStack Query. The one exception is writes, which go through the assignment outbox (`useAssignmentActions`), never through ad-hoc `fetch` + `useState`.
+- Client state never goes in the query cache. Keep it in a small store (`shared/lib/store`) or in React state, next to the code that owns it.
+- Keep the hooks separate: `useAssignments`, `useSyncStatus` and `useAuth` are server state; `useSyncNotices` and `useAuthFlow` are client state. Don't merge them back into one context.
+
 ## Building with EAS
 
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.

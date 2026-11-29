@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceBlockedReason, applyOutbox, type Assignment, assignmentsReducer, canCheckIn, completionDelayMinutes, dropFrom, formatClockAt, formatDurationCompact, initialAssignmentsState, nextStopIndex, type PendingOp, plannedStopTimes, scheduleStatus, shouldShowOfflineShade, splitPlace, stopDelayMinutes } from '../src/entities/assignment/core';
+import { advanceBlockedReason, applyOutbox, type Assignment, applySyncEvent, canCheckIn, completionDelayMinutes, dropFrom, formatClockAt, formatDurationCompact, initialSyncModel, nextStopIndex, type PendingOp, plannedStopTimes, scheduleStatus, shouldShowOfflineShade, splitPlace, stopDelayMinutes } from '../src/entities/assignment/core';
 import { directionsUrl } from '../src/features/navigate/model/navigation';
 import { formatPhone } from '../src/shared/lib/phone';
 
@@ -133,18 +133,18 @@ test('directions prefer coordinates over the address', () => {
 // ---------------------------------------------------------------- offline shade
 
 test('the offline shade waits for two failed syncs, unless an action is stuck', () => {
-  let s = assignmentsReducer({ ...initialAssignmentsState, hydrated: true }, { type: 'network_failed' });
-  s = assignmentsReducer(s, { type: 'sync_failed' });
-  assert.equal(shouldShowOfflineShade(s), false, 'one blip is not enough');
-  s = assignmentsReducer(s, { type: 'sync_failed' });
-  assert.equal(shouldShowOfflineShade(s), true);
-  s = assignmentsReducer(s, { type: 'fetch_succeeded', assignments: [], at: 'T' });
-  assert.equal(s.failedSyncs, 0);
-  assert.equal(shouldShowOfflineShade(s), false);
+  let s = applySyncEvent(initialSyncModel, { type: 'network_failed' });
+  s = applySyncEvent(s, { type: 'sync_failed' });
+  assert.equal(shouldShowOfflineShade(s.sync), false, 'one blip is not enough');
+  s = applySyncEvent(s, { type: 'sync_failed' });
+  assert.equal(shouldShowOfflineShade(s.sync), true);
+  s = applySyncEvent(s, { type: 'fetch_succeeded', assignments: [], at: 'T' });
+  assert.equal(s.sync.failedSyncs, 0);
+  assert.equal(shouldShowOfflineShade(s.sync), false);
 
-  let t = assignmentsReducer({ ...initialAssignmentsState, hydrated: true }, { type: 'network_failed' });
-  t = assignmentsReducer(t, { type: 'enqueued', op: { opId: 'o', kind: 'stop', assignmentId: 'a', index: 0, at: 'T' } });
-  assert.equal(shouldShowOfflineShade(t), true, 'a tap while offline shows it at once');
+  let t = applySyncEvent(initialSyncModel, { type: 'network_failed' });
+  t = applySyncEvent(t, { type: 'enqueued', op: { opId: 'o', kind: 'stop', assignmentId: 'a', index: 0, at: 'T' } });
+  assert.equal(shouldShowOfflineShade(t.sync), true, 'a tap while offline shows it at once');
 });
 
 // ---------------------------------------------------------------- completed jobs
@@ -200,9 +200,9 @@ test('phone numbers are grouped for reading', () => {
 
 test('undo: a queued op is withdrawn; compensating ops undo a check-in or a report', () => {
   const stop: PendingOp = { opId: 's1', kind: 'stop', assignmentId: 'a', index: 0, at: 'T1' };
-  let s = assignmentsReducer({ ...initialAssignmentsState, hydrated: true }, { type: 'enqueued', op: stop });
-  s = assignmentsReducer(s, { type: 'dequeued', opId: 's1' });
-  assert.deepEqual(s.outbox, []);
+  let s = applySyncEvent(initialSyncModel, { type: 'enqueued', op: stop });
+  s = applySyncEvent(s, { type: 'dequeued', opId: 's1' });
+  assert.deepEqual(s.sync.outbox, []);
 
   const server = [job()];
   server[0].itinerary[0].passedAt = 'T1';

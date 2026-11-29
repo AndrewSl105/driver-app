@@ -3,7 +3,7 @@ import { biometrics } from '../../../shared/lib/biometrics';
 import { safetyChip, userMessage } from '../../../shared/api/errors';
 import { actionCopy, emptyCopy } from '../../../shared/lib/copy';
 import { useAssignments } from '../../../entities/assignment';
-import { useAuth } from '../../../entities/session';
+import { useAuth, useAuthFlow } from '../../../entities/session';
 import { useSheet, useToast } from '../../../shared/ui/SheetHost';
 import { StateView } from '../../../shared/ui/states';
 
@@ -16,7 +16,7 @@ export const SESSION_SHEET_PRIORITY = 1000;
  * the chip says how many updates wait, and they flush after sign-in.
  */
 export function SessionExpiredPrompt() {
-  const { sessionExpired } = useAuth();
+  const { sessionExpired } = useAuthFlow();
   const { open, close } = useSheet();
   useEffect(() => {
     if (!sessionExpired) {
@@ -35,7 +35,8 @@ export function SessionExpiredPrompt() {
 }
 
 function SessionExpiredBody() {
-  const { account, renewTried, resumeSession, reauthenticate } = useAuth();
+  const { account } = useAuth();
+  const { renewTried, resumeSession, reauthenticate } = useAuthFlow();
   const { outbox } = useAssignments();
   const toast = useToast();
   const [scanning, setScanning] = useState(false);

@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SYNC_INTERVAL_MS } from '../../../shared/config/sync';
 import { CONNECTION_LABEL, connectionA11yLabel, connectionDetail, connectionState, type ConnectionState } from '../../../entities/assignment/core';
-import { useAssignments } from '../../../entities/assignment';
+import { useAssignments, useSyncStatus } from '../../../entities/assignment';
 import { PulseRing, Txt, useNow } from '../../../shared/ui/components';
 import { useToast } from '../../../shared/ui/SheetHost';
 import { fonts, motion, radius, space, useTheme, type Colors } from '../../../shared/ui/theme';
@@ -18,7 +18,8 @@ const dotColor = (state: ConnectionState, colors: Colors) =>
  */
 export function ConnectionPill() {
   const { colors } = useTheme();
-  const { offline, outbox, lastSyncedAt, serverTrouble } = useAssignments();
+  const { outbox } = useAssignments();
+  const { offline, lastSyncedAt, serverTrouble } = useSyncStatus();
   const toast = useToast();
   // Re-evaluates between polls, so a stalled sync turns the pill from Live to Syncing on its own.
   const now = useNow(SYNC_INTERVAL_MS / 3);

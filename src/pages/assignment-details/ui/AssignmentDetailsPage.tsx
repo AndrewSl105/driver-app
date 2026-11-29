@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { userMessage } from '../../../shared/api/errors';
 import { advanceBlockedReason, buildRoute, formatSyncTime, NEXT_ACTION_LABEL, nextStatus, type ReportCode, STATUS_LABEL } from '../../../entities/assignment/core';
 import { actionCopy, emptyCopy } from '../../../shared/lib/copy';
-import { completedFold, DiffHighlight, DispatchNote, jobPhrase, StatusProgress, StopsList, useAssignment, useAssignments, VehicleCard } from '../../../entities/assignment';
+import { completedFold, DiffHighlight, DispatchNote, jobPhrase, StatusProgress, StopsList, useAssignment, useAssignmentActions, useAssignments, useSyncNotices, VehicleCard } from '../../../entities/assignment';
 import { useAuth } from '../../../entities/session';
 import { BOARDING_SHEET_ID, BOARDING_SHEET_PRIORITY, BoardingSheet } from '../../../features/board-passengers';
 import { dialDispatch } from '../../../shared/ui/CallRow';
@@ -41,7 +41,9 @@ export function AssignmentDetailsPage() {
   const assignment = useAssignment(id);
   // Screen stays on while this job is under way (and this screen is focused, the setting on).
   const awake = useTripKeepAwake('job', assignment?.status ?? null);
-  const { assignments, hydrated, outbox, removed, advanceStatus, checkInStop, undoCheckIn, sendReport, cancelReport } = useAssignments();
+  const { assignments, hydrated, outbox } = useAssignments();
+  const { advanceStatus, checkInStop, undoCheckIn, sendReport, cancelReport } = useAssignmentActions();
+  const { removed } = useSyncNotices();
   const focused = useIsFocused();
   // Completed from this screen: keep the trip layout with the success state instead of switching away.
   const [completedHere, setCompletedHere] = useState(false);

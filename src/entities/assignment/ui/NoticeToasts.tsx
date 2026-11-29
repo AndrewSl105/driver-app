@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { AccessibilityInfo } from 'react-native';
-import { useAssignments } from '../model/AssignmentsContext';
+import { useSyncNotices } from '../model/AssignmentsContext';
 import { useToast } from '../../../shared/ui/SheetHost';
 
 /**
@@ -8,7 +8,7 @@ import { useToast } from '../../../shared/ui/SheetHost';
  * The copy comes from userMessage (see flushOutbox); toasts aren't focusable, so it is also announced.
  */
 export function NoticeToasts() {
-  const { notice, dismissNotice } = useAssignments();
+  const { notice, dismissNotice } = useSyncNotices();
   const toast = useToast();
   useEffect(() => {
     if (!notice) return;

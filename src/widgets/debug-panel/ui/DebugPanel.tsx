@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { faceIdPrompt, type ScanOutcome } from '../../../shared/lib/biometrics';
 import { debugApi, type DebugFailKind, type DebugScenario } from '../api/debugApi';
-import { slowDownNextRequest } from '../../../shared/api/debugSwitches';
-import { useAssignments } from '../../../entities/assignment';
-import { useAuth } from '../../../entities/session';
+import { isSimulatingOffline, setSimulateOffline, slowDownNextRequest, subscribeSimulateOffline } from '../../../shared/api/debugSwitches';
+import { useAssignments, useSyncStatus } from '../../../entities/assignment';
+import { useAuthFlow } from '../../../entities/session';
 import { DEMO_PHRASES, demoQueue, PhraseChip, voiceAvailable } from '../../../features/voice-control';
 import { Button, Txt } from '../../../shared/ui/components';
 import { useFaceIdPrompt } from '../../../features/auth';
@@ -21,8 +21,6 @@ const FACE_ID_OPTIONS: { value: ScanOutcome; label: string }[] = [
 interface Props {
   token: string;
   onRefresh: () => Promise<void>;
-  simulateOffline: boolean;
-  onSimulateOffline: (on: boolean) => void;
 }
 
 /**
@@ -30,10 +28,18 @@ interface Props {
  * talks to the mock server's /debug routes lives in this file, so the driver's screens carry none
  * of it. The caller decides whether to render it (DEBUG_TOOLS in data/config).
  */
-export function DebugPanel({ token, onRefresh, simulateOffline, onSimulateOffline }: Props) {
+export function DebugPanel({ token, onRefresh }: Props) {
   const { colors } = useTheme();
-  const { lock } = useAuth();
-  const { assignments, forgetCache } = useAssignments();
+  const { lock } = useAuthFlow();
+  const { assignments } = useAssignments();
+  const { forgetCache } = useSyncStatus();
+  // Client state (a debug switch): read from its own store, not from the server state.
+  const simulateOffline = useSyncExternalStore(subscribeSimulateOffline, isSimulatingOffline, isSimulatingOffline);
+  const onSimulateOffline = (on: boolean) => {
+    setSimulateOffline(on);
+    // Going offline: the failed sync shows the banner at once. Back online: the outbox flushes now.
+    onRefresh();
+  };
   const router = useRouter();
   const [crash, setCrash] = useState(false);
   /** Opens the job that's under way with the mic on, and "says" the phrase there. */

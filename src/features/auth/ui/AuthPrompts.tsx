@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { initialLoginState, nextLoginStep } from '../model/loginFlow';
-import { useAuth } from '../../../entities/session';
+import { useAuth, useAuthFlow } from '../../../entities/session';
 import { Button, GhostButton, Txt } from '../../../shared/ui/components';
 import { FaceIdGlyph } from '../../../shared/ui/icons/FaceIdGlyph';
 import { useSheet, useToast } from '../../../shared/ui/SheetHost';
@@ -15,7 +15,8 @@ const OFFER_ID = 'face-id-offer';
  *  - after a Face ID unlock: the "Unlocked" toast.
  */
 export function AuthPrompts() {
-  const { postLogin, consumePostLogin, account, markBiometricOffered, setBiometricEnabled } = useAuth();
+  const { account, markBiometricOffered, setBiometricEnabled } = useAuth();
+  const { postLogin, consumePostLogin } = useAuthFlow();
   const { open, close } = useSheet();
   const toast = useToast();
 

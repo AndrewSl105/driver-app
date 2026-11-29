@@ -1,5 +1,17 @@
 export * from './core';
-export { AssignmentsProvider, useAssignment, useAssignments } from './model/AssignmentsContext';
+export {
+  type AssignmentActions,
+  type AssignmentsData,
+  AssignmentsProvider,
+  assignmentsQueryKey,
+  type SyncNoticesValue,
+  type SyncStatus,
+  useAssignment,
+  useAssignmentActions,
+  useAssignments,
+  useSyncNotices,
+  useSyncStatus,
+} from './model/AssignmentsContext';
 export { completedFold, useCompletedFold, useLingeringIds } from './model/handoverStore';
 export { CompactCard } from './ui/CompactCard';
 export { DiffHighlight } from './ui/DiffHighlight';

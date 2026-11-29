@@ -1,2 +1,2 @@
 export * from './core';
-export { AuthProvider, LoginError, useAuth } from './model/AuthContext';
+export { AuthProvider, LoginError, useAuth, useAuthFlow } from './model/AuthContext';

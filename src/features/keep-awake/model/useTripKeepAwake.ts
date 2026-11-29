@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { shouldKeepAwake } from './keepAwake';
 import type { AssignmentStatus } from '../../../entities/assignment/core';
-import { useAuth } from '../../../entities/session';
+import { useAuthFlow } from '../../../entities/session';
 import { useKeepAwakeSetting } from './keepAwakeSetting';
 
 /**
@@ -22,7 +22,7 @@ import { useKeepAwakeSetting } from './keepAwakeSetting';
 export function useTripKeepAwake(screen: 'job' | 'list', status: AssignmentStatus | null): boolean {
   const focused = useIsFocused();
   const settingOn = useKeepAwakeSetting();
-  const { locked } = useAuth();
+  const { locked } = useAuthFlow();
   const [foreground, setForeground] = useState(AppState.currentState !== 'background');
 
   useEffect(() => {

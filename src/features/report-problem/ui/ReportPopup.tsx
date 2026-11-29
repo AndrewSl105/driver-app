@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatClockAt, type ReportCode } from '../../../entities/assignment/core';
-import { useAssignments } from '../../../entities/assignment';
+import { useAssignments, useSyncStatus } from '../../../entities/assignment';
 import { Button } from '../../../shared/ui/components';
 import { CountdownRing } from '../../../shared/ui/CountdownRing';
 import { haptics } from '../../../shared/lib/haptics';
@@ -24,7 +24,8 @@ export const REPORT_TITLE: Record<ReportCode, string> = {
 /** Where a sent report stands (shown in the report sheet): Sending… / Waiting for signal → Delivered · 15:41 → Seen. */
 function useReportStatus(code: ReportCode, reportId: string, offsetMinutes: number) {
   const { colors } = useTheme();
-  const { server, offline } = useAssignments();
+  const { server } = useAssignments();
+  const { offline } = useSyncStatus();
   const breakdown = code === 'breakdown';
   // Delivered = the report is in the server-confirmed state, not merely absent from the queue
   // (right after sending, the queue may not show the op yet).

@@ -2,7 +2,21 @@
  * Platform-free public API of this slice: types and business rules, no React or React Native.
  * Pure code and the node tests import from here; UI code imports from ./index, which re-exports it.
  */
-export { applyOutbox, type AssignmentsAction, assignmentsReducer, type AssignmentsState, dropFrom, initialAssignmentsState, shouldShowOfflineShade } from './model/assignmentsReducer';
+export { applyOutbox, dropFrom, pendingCountFor, shouldShowOfflineShade } from './model/outbox';
+export {
+  applySyncEvent,
+  EMPTY_CACHE,
+  hasCache,
+  initialNotices,
+  initialOutboxState,
+  initialSyncModel,
+  type OutboxState,
+  type RemovedJob,
+  type ServerCache,
+  type SyncEvent,
+  type SyncModel,
+  type SyncNotices,
+} from './model/sync';
 export { capacity, plateForSpeech } from './model/capacity';
 export { CONNECTION_LABEL, connectionA11yLabel, connectionDetail, connectionState, type ConnectionState, formatSyncTime, LIVE_WINDOW_MS, SYNC_INTERVAL_MS } from './model/connection';
 export { flushOutbox } from './model/flushOutbox';

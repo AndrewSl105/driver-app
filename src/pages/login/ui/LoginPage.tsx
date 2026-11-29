@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { biometrics } from '../../../shared/lib/biometrics';
 import { initialLoginState, type LoginInput, type LoginState, nextLoginStep, PasswordForm, WelcomeBack } from '../../../features/auth';
-import { useAuth } from '../../../entities/session';
+import { useAuth, useAuthFlow } from '../../../entities/session';
 import { useToast } from '../../../shared/ui/SheetHost';
 
 
@@ -13,11 +13,13 @@ import { useToast } from '../../../shared/ui/SheetHost';
  */
 export function LoginPage() {
   const auth = useAuth();
-  const { session, locked, account } = auth;
+  const authFlow = useAuthFlow();
+  const { session, account } = auth;
+  const { locked } = authFlow;
   const toast = useToast();
 
   // After "Sign in" on the session-expired sheet the driver chose the password: no Welcome back.
-  const canUnlock = locked && !!session && !!account?.biometricEnabled && !auth.passwordOnly;
+  const canUnlock = locked && !!session && !!account?.biometricEnabled && !authFlow.passwordOnly;
   const [flow, setFlow] = useState<LoginState>(() => initialLoginState(canUnlock ? 'welcome' : 'password'));
   const flowRef = useRef(flow);
   const step = (input: LoginInput) => {
@@ -40,7 +42,7 @@ export function LoginPage() {
     const r = await biometrics.authenticate();
     if (r.success) {
       step({ type: 'success' });
-      auth.unlock();
+      authFlow.unlock();
     } else if (r.error === 'cancelled') {
       step({ type: 'cancel' });
     } else {
@@ -49,7 +51,7 @@ export function LoginPage() {
       showPassword(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auth.unlock, account?.identifier]);
+  }, [authFlow.unlock, account?.identifier]);
 
   if (flow.step === 'welcome' || flow.step === 'scanning') {
     return (

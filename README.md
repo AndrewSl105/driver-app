@@ -108,9 +108,25 @@ once, and the head-count sheet may be open when a dispatcher change arrives. The
 sheet at a time with priorities: the change pre-empts the head count, which is dismissed and does
 not reopen by itself; a count taken for an older job version never starts the trip.
 
-**State management: `useReducer` + Context, no library.** There are two contexts: auth and
-assignments. The reducer is pure and tested in Node without React. For this size of app, Redux or
-Zustand would add surface without adding clarity.
+**State management: server state and client state are kept apart.**
+
+| | Server state (its source of truth is the server) | Client state (exists only on this phone) |
+| --- | --- | --- |
+| Where | TanStack Query cache (`['assignments', driverId]`), the outbox store, the session in the keychain | small `useSyncExternalStore` stores (`shared/lib/store`) and React state |
+| What | the job list, queued writes, sync health (offline, server trouble, retry time), the session | notices and "job was removed" notes, the sign-in flow (locked, expired sheet, post-login prompts), theme, settings, sheets, debug switches |
+| Read with | `useAssignments`, `useSyncStatus`, `useAssignmentActions`, `useAuth` | `useSyncNotices`, `useAuthFlow`, the feature's own hooks |
+
+- **TanStack Query owns the list.** It polls every 15 s, backs off 5 → 15 → 30 → 60 s after a
+  failure, and refetches when the app comes to the foreground (`focusManager` is wired to
+  `AppState`). Requests fail instead of pausing, so a dead connection is noticed and shown.
+- **The outbox stays the write queue.** It decides order, undo (withdraw a queued op or send a
+  compensating one) and the reject cascade. TanStack mutations can't withdraw an op that is
+  waiting for a retry, so each send runs as a single mutation with `retry: false`.
+- **One pure transition, `applySyncEvent`, updates all three owners.** It keeps the query cache,
+  the outbox store and the client notices in step, and it's tested in Node. A test checks that each
+  event replaces only the parts it owns.
+- **Saved data hasn't changed.** The list and outbox go to the same per-driver snapshot on disk as
+  before, so there's no migration. The query cache in memory is cleared on logout.
 
 **Storage is per driver and versioned** (`driver-app/v1/<driverId>/…`). An unsynced update can
 never be sent under another account, and a driver who logs out with pending updates gets them
@@ -349,7 +365,8 @@ src/
                    check-in-stop (NowCard), board-passengers, acknowledge-change (ChangeAlert),
                    navigate (directions sheet), keep-awake
   entities/        assignment: types, guards, status machine, schedule/time, itinerary, route, reports,
-                     reducer + flushOutbox (pure), AssignmentsContext (sync engine), api, cached snapshot,
+                     sync model + flushOutbox (pure), AssignmentsContext (TanStack Query + outbox), api,
+                     cached snapshot,
                      and the cards that show a job (HeroCard, CompactCard, StopsList, VehicleCard, DiffHighlight…)
                    session: types, guard, AuthContext, login/logout api, keychain session store
   shared/          api (request client, error model: classify + userMessage + backoff, debug switches),

@@ -10,7 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { userMessage } from '../../../shared/api/errors';
 import { formatSyncTime, shouldShowOfflineShade } from '../../../entities/assignment/core';
-import { useAssignments } from '../../../entities/assignment';
+import { useAssignments, useSyncStatus } from '../../../entities/assignment';
 import { haptics } from '../../../shared/lib/haptics';
 import { easing, fonts, motion, space, useTheme } from '../../../shared/ui/theme';
 
@@ -23,12 +23,13 @@ const ShadeContext = createContext<{ phase: Phase; pending: number; savedAt: str
  * One instance for the whole app, so the "back online" haptic fires once even with two screens mounted.
  */
 export function OfflineShadeProvider({ children }: { children: ReactNode }) {
-  const state = useAssignments();
-  const pending = state.outbox.length;
+  const { outbox, hasCache } = useAssignments();
+  const { offline, failedSyncs, lastSyncedAt } = useSyncStatus();
+  const pending = outbox.length;
   const [phase, setPhase] = useState<Phase>({ kind: 'hidden' });
 
   // Stay red until what was stuck has actually gone out, then turn green.
-  const wantOffline = shouldShowOfflineShade(state) || (phase.kind === 'offline' && pending > 0);
+  const wantOffline = shouldShowOfflineShade({ offline, failedSyncs, outbox }) || (phase.kind === 'offline' && pending > 0);
   // Adjusting state while rendering (React's "store information from previous renders" pattern).
   if (wantOffline && (phase.kind !== 'offline' || pending > phase.peak)) {
     setPhase({ kind: 'offline', peak: Math.max(phase.kind === 'offline' ? phase.peak : 0, pending) });
@@ -44,8 +45,8 @@ export function OfflineShadeProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [back]);
 
-  const savedAt = state.lastSyncedAt ? formatSyncTime(state.lastSyncedAt) : null;
-  return <ShadeContext.Provider value={{ phase, pending, savedAt, hasCache: state.hasCache }}>{children}</ShadeContext.Provider>;
+  const savedAt = lastSyncedAt ? formatSyncTime(lastSyncedAt) : null;
+  return <ShadeContext.Provider value={{ phase, pending, savedAt, hasCache }}>{children}</ShadeContext.Provider>;
 }
 
 /** Rendered in the flow of each screen header, so it pushes content down and never covers controls. */

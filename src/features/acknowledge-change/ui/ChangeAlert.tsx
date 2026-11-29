@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { hasUnacknowledgedChange, parseWallClock, toEpoch } from '../../../entities/assignment/core';
-import { DiffHighlight, useAssignment, useAssignments } from '../../../entities/assignment';
+import { DiffHighlight, useAssignment, useAssignmentActions, useAssignments } from '../../../entities/assignment';
 import { Button, Txt } from '../../../shared/ui/components';
 import { haptics } from '../../../shared/lib/haptics';
 import { recentChanges } from '../model/recentChanges';
@@ -56,7 +56,8 @@ export function ChangeAlert() {
 
 function ChangeSheet({ jobId, onDone }: { jobId: string; onDone: () => void }) {
   const { colors } = useTheme();
-  const { assignments, acknowledge } = useAssignments();
+  const { assignments } = useAssignments();
+  const { acknowledge } = useAssignmentActions();
   const job = useAssignment(jobId);
   const router = useRouter();
   // Snapshot: after "Got it" the live job has no changes left, and the sheet is still sliding out.
