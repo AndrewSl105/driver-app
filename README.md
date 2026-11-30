@@ -116,7 +116,7 @@ Expo only prints the QR code and takes key presses when it owns a real terminal.
 | --- | --- |
 | `npm run dev` / `dev:web` / `dev:tunnel` | Mock API + Metro in one terminal (extra flags go to `expo start`, e.g. `npm run dev -- --clear`) |
 | `npm run server` | Only the mock API on :4000 (when Metro runs elsewhere) |
-| `npm run server:reset` | Re-seed data and move the schedule to **today** |
+| `npm run server:reset` | Re-seed data so the first job starts in about **20 minutes** |
 | `npm run server:flaky` | 800 ms latency, 40% dropped requests: try the offline queue |
 | `npm test` | Unit tests (status machine, day grouping, midnight cases, outbox, stop delays, directions) |
 | `npm run typecheck` | Strict TypeScript, app + tests |
@@ -350,8 +350,14 @@ Starting from the brief's shape, every assignment gains:
 
 The login response also returns `dispatch: { name, phone }` for the call button.
 
-**Dates.** The seed is written for 2 December as in the brief. On reset the server shifts every date
-so that day becomes *today*, so the demo always has a "Today" section. `--no-rebase` keeps the dates as written.
+**Dates.** The seed is written for 2 December as in the brief. On reset the server slides the whole
+timetable so the first job starts about 20 minutes from now. Every job moves by the same amount, so
+the order and the gaps between jobs stay as in the brief, but the clock times follow the moment you
+open the demo: at 16:38 the brief's 05:20 pickup becomes 17:00. Which job crosses midnight changes
+with it. Whatever the hour, the first screen is a driver with the day ahead, not one who missed it.
+An untouched schedule older than 2 hours is reseeded (sessions kept) when the server starts or the
+web demo loads; once the driver has started a job, their work is kept for a day.
+`--no-rebase` keeps the dates exactly as written.
 
 </details>
 

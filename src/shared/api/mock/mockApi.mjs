@@ -33,15 +33,28 @@ function formatWithOffset(epochMs, offset) {
 const offsetOf = (iso) => /([+-]\d{2}:\d{2})$/.exec(iso)?.[1] ?? '+00:00';
 const shiftIso = (iso, ms) => formatWithOffset(Date.parse(iso) + ms, offsetOf(iso));
 
-/** Move every date in the seed so that seed.anchorDate == today (in the operator's offset). */
-function rebase(seed) {
-  const today = formatWithOffset(Date.now(), seed.operatorUtcOffset).slice(0, 10);
-  const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${seed.anchorDate}T00:00:00Z`)) / 86_400_000);
-  const ms = days * 86_400_000;
+/** How far ahead of "now" the first job starts after a reset, so the demo opens on an upcoming job. */
+export const FIRST_JOB_LEAD_MIN = 20;
+/** An untouched schedule older than this is stale: its first job would already read as late. */
+export const STALE_AFTER_MS = 2 * 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * Slide the whole timetable so its first job starts FIRST_JOB_LEAD_MIN from now (rounded up to 5 min).
+ * Every job moves by the same amount, so the order and the gaps between jobs stay as written; the clock
+ * times change, and so does which job crosses midnight. Opened at 16:38, the brief's 05:20 job starts at 17:00.
+ */
+function rebase(seed, nowMs = Date.now()) {
+  const firstStart = Math.min(...seed.assignments.map((a) => Date.parse(a.start.time)));
+  const step = 5 * 60_000;
+  const target = Math.ceil((nowMs + FIRST_JOB_LEAD_MIN * 60_000) / step) * step;
+  const ms = target - firstStart;
+  const minutes = Math.round(ms / 60_000);
   return seed.assignments.map((a) => ({
     ...a,
     start: { ...a.start, place: cleanPlace(a.start.place), time: shiftIso(a.start.time, ms) },
     end: { ...a.end, time: shiftIso(a.end.time, ms) },
+    itinerary: a.itinerary.map((st) => ({ ...st, time: shiftHhmm(st.time, minutes) })),
     updatedAt: shiftIso(a.updatedAt, ms),
   }));
 }
@@ -55,8 +68,6 @@ function shiftHhmm(hhmm, minutes) {
 const nowIso = (offset = '+01:00') => formatWithOffset(Date.now(), offset);
 const todayIn = (iso) => formatWithOffset(Date.now(), offsetOf(iso)).slice(0, 10);
 
-/** The day the data was seeded for, in the operator's offset (the demo reseeds when it's not today). */
-export const seededFor = (db) => db.meta.seededFor ?? db.meta.seededAt?.slice(0, 10);
 
 // ---------------------------------------------------------------- dispatcher simulation
 
@@ -178,7 +189,7 @@ const LOGIN_LOCK_MS = 5 * 60_000;
  * @param {object} options.seed           the parsed seed.json
  * @param {{ load(): any, save(db: any): void }} options.store  where the data lives between requests
  * @param {() => string} options.newToken  a fresh, unguessable session token
- * @param {boolean} [options.rebase]      move the seed's dates to today (default true)
+ * @param {boolean} [options.rebase]      slide the seed's timetable so the first job starts soon (default true)
  * @param {(line: string) => void} [options.log]
  */
 export function createMockApi({ seed, store, newToken, rebase: shouldRebase = true, log = () => {} }) {
@@ -198,7 +209,7 @@ export function createMockApi({ seed, store, newToken, rebase: shouldRebase = tr
   function reset({ keepSessions = false } = {}) {
     const previous = keepSessions ? store.load() : null;
     const db = {
-      meta: { seededAt: new Date().toISOString(), seededFor: formatWithOffset(Date.now(), seed.operatorUtcOffset).slice(0, 10), scenario: 0 },
+      meta: { seededAt: new Date().toISOString(), scenario: 0 },
       users: seed.users,
       drivers: seed.drivers,
       dispatch: seed.dispatch,
@@ -212,11 +223,22 @@ export function createMockApi({ seed, store, newToken, rebase: shouldRebase = tr
   const load = () => store.load() ?? reset();
   const save = (db) => store.save(db);
 
-  /** The demo has no "npm run server:reset": reseed (keeping sessions) when the data is from another day. */
-  function ensureToday() {
+  /**
+   * Reseed (keeping sessions) when the schedule has gone stale, so whoever opens the demo later lands
+   * on an upcoming job, not on one hours overdue. Stale: seeded over STALE_AFTER_MS ago with no job
+   * started yet, or over a day ago whatever happened. A driver's work from the last day is kept.
+   * Returns true when it reseeded.
+   */
+  function ensureFresh() {
     const db = store.load();
-    const today = formatWithOffset(Date.now(), seed.operatorUtcOffset).slice(0, 10);
-    if (!db || (shouldRebase && seededFor(db) !== today)) reset({ keepSessions: true });
+    if (db && !shouldRebase) return false;
+    const age = db ? Date.now() - Date.parse(db.meta?.seededAt ?? '') : NaN;
+    const untouched = !!db && db.assignments.every((a) => a.status === 'not_started');
+    // A missing or unreadable seededAt (NaN) counts as old.
+    const fresh = age < STALE_AFTER_MS || (age < DAY_MS && !untouched);
+    if (db && fresh) return false;
+    reset({ keepSessions: true });
+    return true;
   }
 
   /** Debug routes, health and sign-out never use up a failure meant for the demo. */
@@ -413,5 +435,5 @@ export function createMockApi({ seed, store, newToken, rebase: shouldRebase = tr
     return reply(404, { error: 'not_found' });
   }
 
-  return { reset, load, ensureToday, preflight, handle };
+  return { reset, load, ensureFresh, preflight, handle };
 }

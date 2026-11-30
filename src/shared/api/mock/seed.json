@@ -1,6 +1,5 @@
 {
-  "_comment": "Seed data. On reset the server shifts every date so that anchorDate becomes 'today' in the operator's UTC offset. Run with --no-rebase to keep the dates as written. Coordinates are made-up points in Berlin, used by the 'Directions' buttons.",
-  "anchorDate": "2026-12-02",
+  "_comment": "Seed data, dated as in the brief. On reset the server slides the whole timetable so the first job starts about 20 minutes from now (gaps between jobs stay as written). Run with --no-rebase to keep the dates as written. Coordinates are made-up points in Berlin, used by the 'Directions' buttons.",
   "operatorUtcOffset": "+01:00",
   "users": [
     {

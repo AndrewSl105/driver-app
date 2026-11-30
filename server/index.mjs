@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createMockApi, seededFor } from '../src/shared/api/mock/mockApi.mjs';
+import { createMockApi } from '../src/shared/api/mock/mockApi.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SEED_PATH = join(here, '..', 'src', 'shared', 'api', 'mock', 'seed.json');
@@ -115,10 +115,7 @@ createServer(async (req, res) => {
   console.log(`${req.method} ${req.url} -> ${res.statusCode}`);
 }).listen(PORT, '0.0.0.0', () => {
   if (RESET_ON_START) api.reset();
-  const seeded = seededFor(api.load());
-  if (REBASE && seeded !== new Date().toISOString().slice(0, 10)) {
-    console.warn(`Data was seeded on ${seeded}. Run \`npm run server:reset\` to move the schedule to today.`);
-  }
+  else if (api.ensureFresh()) console.log('Schedule was stale: reseeded so the first job starts soon (sessions kept).');
   console.log(`Mock API on http://localhost:${PORT} (rebase=${REBASE}, delay=${DELAY_MS}ms, failRate=${FAIL_RATE})`);
   console.log('Login: driver@49x.test or +49 151 12345678, password shuttle123');
 });

@@ -40,15 +40,15 @@ const newToken = () =>
   globalThis.crypto?.randomUUID?.() ?? `demo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 const api = createMockApi({ seed, store, newToken });
-let checkedToday = false;
+let checkedFresh = false;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function demoFetch(url: string, init: RequestInit = {}): Promise<Response> {
   await wait(LATENCY_MS);
-  if (!checkedToday) {
-    api.ensureToday();
-    checkedToday = true;
+  if (!checkedFresh) {
+    api.ensureFresh();
+    checkedFresh = true;
   }
   const path = new URL(url, 'http://demo.local').pathname;
   const planned = api.preflight(path);
