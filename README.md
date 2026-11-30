@@ -297,6 +297,57 @@ Starting from the brief's shape, every assignment gains:
 | `start/end/itinerary[].location?` | `{ lat, lng }` for directions. The seed uses made-up points in Berlin. |
 | `type: "transfer"` | Second job type for tour-group coach transfers, next to `"shuttle"`. |
 
+**The current shape.** The brief's `asg-1042` as `GET /assignments` returns it mid-trip. The driver
+started the trip with 46 on board, passed the first stop and reported traffic. Dispatch then added 6
+passengers and swapped the bus, and the driver hasn't acknowledged that yet (`version` 2,
+`acknowledgedVersion` 1). Optional fields are left out until they apply: a fresh job has no
+`statusHistory`, `boarded`, `reports` or `passedAt`, and `notes` only appears on jobs dispatch wrote one for.
+The type is `Assignment` in `src/entities/assignment/model/types.ts`.
+
+```json
+{
+  "id": "asg-1042",
+  "driverId": "drv-014",
+  "type": "shuttle",
+  "client": "Northfield Manufacturing",
+  "bus": { "plate": "KLM-472", "seats": 57 },
+  "start": {
+    "time": "2026-12-02T05:20:00+01:00",
+    "place": "Central Bus Station, Bay 4",
+    "location": { "lat": 52.5076, "lng": 13.2797 }
+  },
+  "end": {
+    "time": "2026-12-02T06:10:00+01:00",
+    "place": "Northfield Plant, Gate 2",
+    "location": { "lat": 52.5379, "lng": 13.2662 }
+  },
+  "passengers": 48,
+  "itinerary": [
+    { "time": "05:20", "stop": "Central Bus Station", "location": { "lat": 52.5076, "lng": 13.2797 }, "passedAt": "2026-12-02T05:24:10+01:00" },
+    { "time": "05:35", "stop": "Market Square", "location": { "lat": 52.517, "lng": 13.3889 } },
+    { "time": "06:10", "stop": "Northfield Plant", "location": { "lat": 52.5379, "lng": 13.2662 } }
+  ],
+  "status": "in_progress",
+  "updatedAt": "2026-12-02T05:31:00+01:00",
+  "version": 2,
+  "acknowledgedVersion": 1,
+  "changes": [
+    { "field": "passengers", "from": "42", "to": "48" },
+    { "field": "bus.plate", "from": "ABC-123", "to": "KLM-472" }
+  ],
+  "statusHistory": [
+    { "status": "on_the_way", "at": "2026-12-02T04:58:00+01:00" },
+    { "status": "arrived_at_pickup", "at": "2026-12-02T05:14:00+01:00" },
+    { "status": "in_progress", "at": "2026-12-02T05:22:30+01:00" }
+  ],
+  "boarded": 46,
+  "reports": [{ "id": "op-mif3k2a1-4-x7q2p9ab", "code": "traffic", "at": "2026-12-02T05:28:00+01:00" }]
+}
+```
+
+The brief's envelope `{ driver, assignments }` is split in two: `driver` comes once with the login
+response, and `GET /assignments` returns `{ assignments, serverTime }`.
+
 The login response also returns `dispatch: { name, phone }` for the call button.
 
 **Dates.** The seed is written for 2 December as in the brief. On reset the server shifts every date
