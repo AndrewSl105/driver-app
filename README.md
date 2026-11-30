@@ -279,24 +279,6 @@ Each section is collapsed; expand the one you need.
 
 ### 🗃️ Data model changes
 
-<details>
-<summary>New fields vs. the brief: <code>version</code>, <code>acknowledgedVersion</code>, <code>changes[]</code>, <code>reports[]</code>…</summary>
-
-Starting from the brief's shape, every assignment gains:
-
-| Field | Why |
-| --- | --- |
-| `driverId` | The server filters jobs per logged-in driver. |
-| `version` / `acknowledgedVersion` | Dispatch bumps `version` on every change. The driver has seen a change when `acknowledgedVersion == version`. This makes acknowledgement a number that survives restarts and syncs, not a UI flag. |
-| `changes[]` | `{ field, from, to }` diff for the unacknowledged version, so the app can show exactly what changed. |
-| `statusHistory[]` | Timestamp of every transition (audit trail, future "on the way since 05:02"). |
-| `notes?` | Free text from dispatch (tour leader name, flight number). |
-| `boarded?` | Passengers who actually boarded, sent with the move to *In progress*. |
-| `itinerary[].passedAt?` | When the driver checked the stop off. Stored on the stop, so a dispatcher change that shifts stop times keeps it. |
-| `reports[]` | `{ id, code, at }` one-tap problem reports. `id` is the client op id, so a retried report is never duplicated. |
-| `start/end/itinerary[].location?` | `{ lat, lng }` for directions. The seed uses made-up points in Berlin. |
-| `type: "transfer"` | Second job type for tour-group coach transfers, next to `"shuttle"`. |
-
 **The current shape.** The brief's `asg-1042` as `GET /assignments` returns it mid-trip. The driver
 started the trip with 46 on board, passed the first stop and reported traffic. Dispatch then added 6
 passengers and swapped the bus, and the driver hasn't acknowledged that yet (`version` 2,
@@ -347,6 +329,24 @@ The type is `Assignment` in `src/entities/assignment/model/types.ts`.
 
 The brief's envelope `{ driver, assignments }` is split in two: `driver` comes once with the login
 response, and `GET /assignments` returns `{ assignments, serverTime }`.
+
+<details>
+<summary>New fields vs. the brief: <code>version</code>, <code>acknowledgedVersion</code>, <code>changes[]</code>, <code>reports[]</code>…</summary>
+
+Starting from the brief's shape, every assignment gains:
+
+| Field | Why |
+| --- | --- |
+| `driverId` | The server filters jobs per logged-in driver. |
+| `version` / `acknowledgedVersion` | Dispatch bumps `version` on every change. The driver has seen a change when `acknowledgedVersion == version`. This makes acknowledgement a number that survives restarts and syncs, not a UI flag. |
+| `changes[]` | `{ field, from, to }` diff for the unacknowledged version, so the app can show exactly what changed. |
+| `statusHistory[]` | Timestamp of every transition (audit trail, future "on the way since 05:02"). |
+| `notes?` | Free text from dispatch (tour leader name, flight number). |
+| `boarded?` | Passengers who actually boarded, sent with the move to *In progress*. |
+| `itinerary[].passedAt?` | When the driver checked the stop off. Stored on the stop, so a dispatcher change that shifts stop times keeps it. |
+| `reports[]` | `{ id, code, at }` one-tap problem reports. `id` is the client op id, so a retried report is never duplicated. |
+| `start/end/itinerary[].location?` | `{ lat, lng }` for directions. The seed uses made-up points in Berlin. |
+| `type: "transfer"` | Second job type for tour-group coach transfers, next to `"shuttle"`. |
 
 The login response also returns `dispatch: { name, phone }` for the call button.
 
