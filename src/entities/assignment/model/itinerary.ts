@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import type { Assignment } from './types';
-import { parseWallClock, shownDelayMinutes } from './schedule';
+import { formatDuration, parseWallClock, shownDelayMinutes } from './schedule';
 
 /**
  * Itinerary check-in.
@@ -87,5 +87,6 @@ export function scheduleStatus(a: Pick<Assignment, 'start' | 'itinerary'>, nowMs
 
 export function formatPunctuality(p: Punctuality): string {
   if (p.kind === 'on_time') return t('punctuality.onTime');
-  return p.kind === 'late' ? t('punctuality.late', { n: p.minutes }) : t('punctuality.early', { n: p.minutes });
+  const duration = formatDuration(p.minutes); // "678 min" reads as noise; "11 h 18 min" doesn't
+  return p.kind === 'late' ? t('punctuality.late', { duration }) : t('punctuality.early', { duration });
 }

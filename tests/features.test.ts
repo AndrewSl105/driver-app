@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advanceBlockedReason, applyOutbox, type Assignment, applySyncEvent, canCheckIn, completionDelayMinutes, dropFrom, formatClockAt, formatDurationCompact, initialSyncModel, nextStopIndex, type PendingOp, plannedStopTimes, scheduleStatus, shouldShowOfflineShade, splitPlace, stopDelayMinutes } from '../src/entities/assignment/core';
+import { advanceBlockedReason, applyOutbox, type Assignment, applySyncEvent, canCheckIn, completionDelayMinutes, dropFrom, formatClockAt, formatDurationCompact, formatPunctuality, initialSyncModel, nextStopIndex, type PendingOp, plannedStopTimes, scheduleStatus, shouldShowOfflineShade, splitPlace, stopDelayMinutes } from '../src/entities/assignment/core';
 import { directionsUrl } from '../src/features/navigate/model/navigation';
 import { formatPhone } from '../src/shared/lib/phone';
 
@@ -185,6 +185,13 @@ test('an absurd delay is treated as invalid, not shown', () => {
   a.itinerary[0].passedAt = '2026-12-03T01:00:00+01:00'; // ~20 h after 05:20: a wrong day, not a delay
   assert.equal(stopDelayMinutes(a, 0), null);
   assert.equal(scheduleStatus(a, at('2026-12-03T01:10:00+01:00')), null);
+});
+
+test('a long delay reads in hours, not hundreds of minutes', () => {
+  assert.equal(formatPunctuality({ kind: 'late', minutes: 7 }), '7 min late');
+  assert.equal(formatPunctuality({ kind: 'late', minutes: 678 }), '11 h 18 min late');
+  assert.equal(formatPunctuality({ kind: 'late', minutes: 120 }), '2 h late');
+  assert.equal(formatPunctuality({ kind: 'early', minutes: 5 }), '5 min early');
 });
 
 // ---------------------------------------------------------------- phone

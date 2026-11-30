@@ -47,8 +47,8 @@
   },
   "punctuality": {
     "onTime": "On time",
-    "late": "{n} min late",
-    "early": "{n} min early"
+    "late": "{duration} late",
+    "early": "{duration} early"
   },
   "duration": {
     "min": "{m} min",
