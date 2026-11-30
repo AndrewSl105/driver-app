@@ -542,6 +542,7 @@ what this task is graded on, and these are the Expo-recommended way to do them (
 | `react-native-svg` | Draws the hero's route border, checkpoints and bus (SVG is the only way to stroke a partial rounded-rect path). |
 | `expo-keep-awake` | Keeps the screen on while a trip is under way (dashboard mount, readable at a glance), behind the "Keep screen on during trips" setting (on by default). In Expo Go; on web it uses the Screen Wake Lock API and silently does nothing where that's missing. |
 | `expo-secure-store` | Holds the session token in the keychain / keystore instead of AsyncStorage (see *Security*). In Expo Go. |
+| `expo-network` | Watches the phone's own connection: airplane mode shows **Offline** at once, requests fail fast instead of waiting out the timeout, and the app syncs as soon as the connection is back. Only `isConnected` counts, so a Wi-Fi that reaches the LAN mock API but not the internet stays online. In Expo Go. |
 | `expo-speech` | Optional spoken replies to voice commands, behind the "Speak voice replies" setting (off by default). In Expo Go, no permission needed. |
 | `@shopify/react-native-skia` | The theme reveal: snapshots the screen (`makeImageFromView`) and draws it with a growing circular hole. In Expo Go. Not loaded on web, which uses View Transitions. |
 | `expo-system-ui` | Needed on Android for `userInterfaceStyle: automatic` (Auto theme follows the system) and sets the root background per theme. |

@@ -2,6 +2,7 @@ import { MutationObserver, useQuery, useQueryClient } from '@tanstack/react-quer
 import { createContext, type Context, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backoffMs, classify } from '../../../shared/api/errors';
 import { SYNC_INTERVAL_MS } from '../../../shared/config/sync';
+import { subscribeDeviceNetwork } from '../../../shared/lib/network';
 import { createStore, useStore, type Store } from '../../../shared/lib/store';
 import { assignmentsApi as api } from '../api/assignmentsApi';
 import { snapshotStorage } from '../api/snapshotStorage';
@@ -261,6 +262,16 @@ export function AssignmentsProvider({ driverId, token, onUnauthorized, onAuthori
     if (pausedRef.current) return;
     await queryClient.refetchQueries({ queryKey, exact: true }, { cancelRefetch: false });
   }, [queryClient, queryKey, pausedRef]);
+
+  // ---- the phone's own connection: show offline the moment it goes, sync the moment it's back
+  useEffect(
+    () =>
+      subscribeDeviceNetwork((offline) => {
+        if (offline) handle({ type: 'network_failed' });
+        else void refresh();
+      }),
+    [handle, refresh],
+  );
 
   // ---- persist every change (writes are chained so they can't land out of order)
   const outboxState = useStore(outboxStore);

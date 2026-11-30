@@ -1,4 +1,5 @@
 import { API_URL, DEMO_MODE, REQUEST_TIMEOUT_MS } from '../config/env';
+import { isDeviceOffline } from '../lib/network';
 import { debugGate } from './debugSwitches';
 import { demoFetch } from './demoBackend';
 import { HttpError, NetworkError, type HttpErrorBody } from './errors';
@@ -24,6 +25,8 @@ export async function request<T>(
 ): Promise<T> {
   // Demo switches (simulated offline, a slow first load). A no-op unless the debug tools set one.
   if (!init.bypassOffline) await debugGate();
+  // The phone has no connection at all (airplane mode): fail now instead of waiting out the timeout.
+  if (isDeviceOffline()) throw new NetworkError('device offline');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res: Response;
